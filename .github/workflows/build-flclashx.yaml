@@ -35,6 +35,12 @@ jobs:
     if: github.event_name == 'push' || inputs.build_android == true
     runs-on: ubuntu-latest
     steps:
+      - name: Free disk space on runner
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/share/swift
+          df -h /
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
