@@ -40,6 +40,11 @@ bool _isAddableToLocal(Proxy proxy, {required bool isCustomProfile}) {
       GroupTypeExtension.getGroupType(proxy.type) == null;
 }
 
+bool _isHideable(Proxy proxy) {
+  return !reservedCustomProxyNames.contains(proxy.name) &&
+      GroupTypeExtension.getGroupType(proxy.type) == null;
+}
+
 class ProxyCard extends ConsumerWidget {
   final String groupName;
   final Proxy proxy;
@@ -59,27 +64,20 @@ class ProxyCard extends ConsumerWidget {
   Measure get measure => globalState.measure;
 
   Widget _buildProxyNameText(BuildContext context) {
-    if (type == ProxyCardType.compact) {
-      return SizedBox(
-        height: measure.textHeight(AppTextStyle.subheadline) * 1,
-        child: EmojiText(
-          proxy.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.subheadline.of(context),
-        ),
-      );
-    } else {
-      return SizedBox(
-        height: measure.textHeight(AppTextStyle.subheadline) * 2,
-        child: EmojiText(
-          proxy.name,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: AppTextStyle.subheadline.of(context),
-        ),
-      );
-    }
+    final maxLines = switch (type) {
+      ProxyCardType.compact => 1,
+      ProxyCardType.standard => 2,
+      ProxyCardType.loose => 3,
+    };
+    return SizedBox(
+      height: measure.textHeight(AppTextStyle.subheadline) * maxLines,
+      child: EmojiText(
+        proxy.name,
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+        style: AppTextStyle.subheadline.of(context),
+      ),
+    );
   }
 
   void _handleSelect(WidgetRef ref) {
@@ -94,6 +92,18 @@ class ProxyCard extends ConsumerWidget {
   void _handleAddToLocalProxies(WidgetRef ref) {
     final proxiesAction = ref.read(proxiesActionProvider.notifier);
     globalState.safeRun(() => proxiesAction.addToLocalProxies(proxy.name));
+  }
+
+  void _handleHideProxy(WidgetRef ref) {
+    ref.read(proxiesStyleSettingProvider.notifier).update((state) {
+      if (state.hiddenProxies.contains(proxy.name)) {
+        return state;
+      }
+      return state.copyWith(
+        hiddenProxies: [...state.hiddenProxies, proxy.name],
+      );
+    });
+    dialogs.showBanner(currentAppLocalizations.proxyHiddenTip(proxy.name));
   }
 
   List<PopupMenuItem> _menuItems(
@@ -125,6 +135,12 @@ class ProxyCard extends ConsumerWidget {
           label: appLocalizations.addToLocalProxies,
           onPressed: () => _handleAddToLocalProxies(ref),
         ),
+      if (_isHideable(proxy))
+        PopupMenuItem(
+          glyph: AppGlyphs.eyeOff,
+          label: appLocalizations.hideProxy,
+          onPressed: () => _handleHideProxy(ref),
+        ),
     ];
   }
 
@@ -135,7 +151,7 @@ class ProxyCard extends ConsumerWidget {
     final delayText = _DelayText(
       proxy: proxy,
       testUrl: testUrl,
-      alignment: isLoose ? Alignment.centerLeft : Alignment.centerRight,
+      alignment: Alignment.centerRight,
     );
     final proxyNameText = _buildProxyNameText(context);
     final typeStyle = AppTextStyle.footnote
@@ -144,34 +160,25 @@ class ProxyCard extends ConsumerWidget {
           overflow: TextOverflow.ellipsis,
           color: context.colorScheme.onSurface.opacity80,
         );
-    final details = isLoose
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                height: measure.textHeight(AppTextStyle.footnote),
-                child: _ProxyDesc(proxy: proxy, style: typeStyle),
-              ),
-              const SizedBox(height: 6),
-              delayText,
-            ],
-          )
-        : SizedBox(
-            height: measure.textHeight(AppTextStyle.footnote),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Flexible(
-                  flex: 1,
-                  child: TooltipText(
+    final details = SizedBox(
+      height: measure.textHeight(AppTextStyle.footnote),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        spacing: 6,
+        children: [
+          Flexible(
+            flex: 1,
+            child: isLoose
+                ? _ProxyDesc(proxy: proxy, style: typeStyle)
+                : TooltipText(
                     text: Text(proxy.type, maxLines: 1, style: typeStyle),
                   ),
-                ),
-                delayText,
-              ],
-            ),
-          );
+          ),
+          delayText,
+        ],
+      ),
+    );
     return Consumer(
       builder: (context, ref, _) {
         final inUse = ref.watch(

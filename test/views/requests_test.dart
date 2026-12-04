@@ -106,6 +106,7 @@ void main() {
   Future<void> pumpRequests(
     WidgetTester tester, {
     Size size = _tableSize,
+    ConnectionStatus status = ConnectionStatus.all,
     Future<List<TrackerInfo>> Function()? connectionsReader,
     bool hotKeys = false,
   }) async {
@@ -116,7 +117,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final app = TestApp(
-      child: RequestsView(connectionsReader: connectionsReader),
+      child: RequestsView(status: status, connectionsReader: connectionsReader),
     );
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -246,9 +247,9 @@ void main() {
   });
 
   testWidgets('shows the empty state without any request', (tester) async {
-    await pumpRequests(tester);
+    await pumpRequests(tester, status: ConnectionStatus.active);
 
-    expect(find.text('No Connections yet'), findsOneWidget);
+    expect(find.text('No active connections'), findsOneWidget);
     expect(find.text('Select a connection'), findsOneWidget);
     expect(tester.takeException(), null);
 
@@ -2073,24 +2074,35 @@ void main() {
       _failed(id: 'b', host: 'beta.test', chains: const ['Tokyo']),
     ]);
 
-    await pumpRequests(tester, connectionsReader: () async => [open]);
+    await pumpRequests(
+      tester,
+      status: ConnectionStatus.active,
+      connectionsReader: () async => [open],
+    );
     await tester.pump(const Duration(milliseconds: 400));
-    expect(shownStatusText(tester), 'All 2');
+    expect(shownStatusText(tester), 'Active 1');
+    expect(targetOf('alpha.test'), findsWidgets);
+    expect(targetOf('beta.test'), findsNothing);
     await openStatusMenu(tester);
-    expect(statusMenuItems(tester), ['All 2 ✓', 'Active 1', 'Failed 1']);
+    expect(statusMenuItems(tester), ['Active 1 ✓', 'All 2', 'Failed 1']);
     addRequest(_failed(id: 'c', host: 'gamma.test', second: 3));
     await tester.pump(const Duration(milliseconds: 400));
-    expect(statusMenuItems(tester), ['All 3 ✓', 'Active 1', 'Failed 2']);
-    expect(shownStatusText(tester), 'All 3');
+    expect(statusMenuItems(tester), ['Active 1 ✓', 'All 3', 'Failed 2']);
+    expect(shownStatusText(tester), 'Active 1');
     await closeStatusMenu(tester);
 
     await pickStatus(tester, 'Failed 2');
     expect(shownStatusText(tester), 'Failed 2');
     await openStatusMenu(tester);
-    expect(statusMenuItems(tester), ['All 3', 'Active 1', 'Failed 2 ✓']);
+    expect(statusMenuItems(tester), ['Active 1', 'All 3', 'Failed 2 ✓']);
     await closeStatusMenu(tester);
     expect(targetOf('alpha.test'), findsNothing);
     expect(recordLinesIn(tester), ['[!Timeout]', '[!Timeout]']);
+
+    await pickStatus(tester, 'All 3');
+    expect(shownStatusText(tester), 'All 3');
+    expect(targetOf('alpha.test'), findsWidgets);
+    expect(targetOf('beta.test'), findsWidgets);
 
     await pickStatus(tester, 'Active 1');
     expect(shownStatusText(tester), 'Active 1');

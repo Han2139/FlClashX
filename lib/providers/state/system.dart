@@ -173,6 +173,75 @@ HotKeyAction getHotKeyAction(Ref ref, HotAction hotAction) {
   );
 }
 
+String resolveCurrentNodeName({
+  required Mode mode,
+  required List<Group> groups,
+  required Map<String, String> selectedMap,
+  String? currentGroupName,
+  required String directLabel,
+}) {
+  if (mode == Mode.direct) {
+    return directLabel;
+  }
+  if (groups.isEmpty) {
+    return '';
+  }
+  final targetGroup = switch (mode) {
+    Mode.direct => null,
+    Mode.global => groups.getGroup(GroupName.GLOBAL.name) ?? groups.firstOrNull,
+    Mode.rule => _primaryRuleGroup(groups, currentGroupName),
+  };
+  if (targetGroup == null) {
+    return '';
+  }
+  final resolved = computeRealSelectedProxyState(
+    targetGroup.name,
+    groups: groups,
+    selectedMap: selectedMap,
+  ).proxyName;
+  if (resolved.isEmpty || resolved == targetGroup.name) {
+    return '';
+  }
+  return resolved;
+}
+
+Group? _primaryRuleGroup(List<Group> groups, String? currentGroupName) {
+  final visible = [
+    for (final group in groups)
+      if (group.hidden != true) group,
+  ];
+  if (visible.isEmpty) return null;
+  if (currentGroupName != null && currentGroupName.isNotEmpty) {
+    final active = visible.getGroup(currentGroupName);
+    if (active != null) return active;
+  }
+  return visible.where((g) => g.type == GroupType.Selector).firstOrNull ??
+      visible.first;
+}
+
+@riverpod
+String currentNodeName(Ref ref) {
+  ref.watch(loadedLocaleProvider);
+  final mode = ref.watch(
+    patchClashConfigProvider.select((config) => config.mode),
+  );
+  if (mode == Mode.direct) {
+    return currentAppLocalizations.direct;
+  }
+  final groups = ref.watch(groupsProvider);
+  final selectedMap = ref.watch(selectedMapProvider);
+  final currentGroupName = ref.watch(
+    currentProfileProvider.select((state) => state?.currentGroupName),
+  );
+  return resolveCurrentNodeName(
+    mode: mode,
+    groups: groups,
+    selectedMap: selectedMap,
+    currentGroupName: currentGroupName,
+    directLabel: currentAppLocalizations.direct,
+  );
+}
+
 @riverpod
 SharedState sharedState(Ref ref) {
   ref.watch(loadedLocaleProvider);
@@ -184,6 +253,7 @@ SharedState sharedState(Ref ref) {
       ),
     ),
   );
+  final nodeName = ref.watch(currentNodeNameProvider);
   final appSetting = ref.watch(
     appSettingProvider.select(
       (state) => (
@@ -198,6 +268,7 @@ SharedState sharedState(Ref ref) {
   final onlyStatisticsProxy = appSetting.onlyStatisticsProxy;
   return SharedState(
     currentProfileName: currentProfileName,
+    currentNodeName: nodeName,
     onlyStatisticsProxy: onlyStatisticsProxy,
     showStopAction: appSetting.showStopAction,
     stopText: currentAppLocalizations.stop,

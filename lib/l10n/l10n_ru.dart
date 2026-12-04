@@ -87,7 +87,166 @@ class AppLocalizationsRu extends AppLocalizations {
   String get serviceManage => 'Управление сервисами';
 
   @override
+  String get serviceStatusCount => 'Card display count';
+
+  @override
   String get serviceCheckAll => 'Проверить все';
+
+  @override
+  String get speedTest => 'Speed test';
+
+  @override
+  String get speedTestStart => 'Start test';
+
+  @override
+  String get speedTestReady => 'Ready to test';
+
+  @override
+  String get speedTestConnecting => 'Connecting';
+
+  @override
+  String get speedTestLatency => 'Latency';
+
+  @override
+  String get speedTestJitter => 'Jitter';
+
+  @override
+  String get speedTestLoadedLatency => 'Loaded latency';
+
+  @override
+  String get speedTestDone => 'Completed';
+
+  @override
+  String get speedTestProvider => 'Provider';
+
+  @override
+  String get speedTestProtocol => 'Protocol';
+
+  @override
+  String get speedTestDuration => 'Duration';
+
+  @override
+  String get speedTestMultiThread => 'Multi-thread';
+
+  @override
+  String get speedTestMultiThreadDesc =>
+      'Use 8 concurrent streams to saturate bandwidth';
+
+  @override
+  String get speedTestSystemDns => 'Use system DNS';
+
+  @override
+  String get speedTestServer => 'Test server';
+
+  @override
+  String get speedTestAutoServer => 'Auto select fastest';
+
+  @override
+  String get speedTestLoadServers => 'Fetch nearby servers';
+
+  @override
+  String get speedTestHistory => 'History';
+
+  @override
+  String get speedTestRouteTarget => 'Route target';
+
+  @override
+  String get speedTestFollowRules => 'Follow rules';
+
+  @override
+  String get speedTestDirectCoreStopped => 'Direct (core stopped)';
+
+  @override
+  String get speedTestOutboundChain => 'Outbound chain';
+
+  @override
+  String get speedTestErrorRejected => 'Request rejected by server';
+
+  @override
+  String get speedTestErrorBlocked => 'Test server unreachable or blocked';
+
+  @override
+  String get speedTestErrorUnavailable => 'Test service unavailable';
+
+  @override
+  String get speedTestErrorCancelled => 'Test cancelled';
+
+  @override
+  String get mergeProfile => 'Merge profiles';
+
+  @override
+  String get merged => 'Merged';
+
+  @override
+  String mergedSubscriptionName(int index) {
+    return 'Merged profile $index';
+  }
+
+  @override
+  String get bundleLastMerged => 'Last merged';
+
+  @override
+  String bundleReportDesc(int proxies, int duplicates, int groups) {
+    return '$proxies proxies · $duplicates deduplicated · $groups groups';
+  }
+
+  @override
+  String bundleSubtitle(int members, int proxies) {
+    return 'Merged · $members profiles · $proxies proxies';
+  }
+
+  @override
+  String get bundleMembers => 'Selected profiles';
+
+  @override
+  String get addBundleMember => 'Add profiles';
+
+  @override
+  String get bundleAddUrl => 'Import from link';
+
+  @override
+  String get bundleAddUrlDesc =>
+      'Download a new subscription and add it to this merge';
+
+  @override
+  String get bundlePendingImport => 'Pending import on save';
+
+  @override
+  String get bundleDedupTip =>
+      'Drag to set priority. Duplicate nodes keep the earlier member.';
+
+  @override
+  String get bundleNoMembers => 'Select at least one profile to merge';
+
+  @override
+  String bundleMemberLimit(int count) {
+    return 'Up to $count profiles can be merged';
+  }
+
+  @override
+  String get bundleCollapse => 'Hide merged members';
+
+  @override
+  String get bundleCollapseDesc =>
+      'Collapse member profiles inside the profiles list';
+
+  @override
+  String get bundleNodesOnly => 'Merge nodes only';
+
+  @override
+  String get bundleNodesOnlyDesc =>
+      'Discard member proxy groups and rules; ideal with override scripts';
+
+  @override
+  String get nodePrefix => 'Node prefix';
+
+  @override
+  String get noNodePrefix => 'No node prefix';
+
+  @override
+  String nodePrefixValue(String prefix) {
+    return 'Prefix: $prefix';
+  }
 
   @override
   String get upload => 'Отдача';
@@ -4285,4 +4444,114 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get httpConditionTip =>
       'Условия по одному полю объединяются через «или», по разным полям — через «и».';
+
+  @override
+  String get bundleUsageStyle => 'Usage display';
+
+  @override
+  String get bundleUsageStyleRing => 'Rings';
+
+  @override
+  String get bundleUsageStyleBar => 'Progress bars';
+
+  @override
+  String get bundleUsageStyleConcentric => 'Concentric rings';
+
+  @override
+  String get bundleExpandMembers => 'Expand members';
+
+  @override
+  String get bundleCollapseMembers => 'Collapse members';
+
+  @override
+  String get serviceAddCustom => 'Add custom service';
+
+  @override
+  String get serviceEditCustom => 'Edit custom service';
+
+  @override
+  String get serviceCustomGuide =>
+      'Enter an HTTP or HTTPS URL (for example https://x.com or https://www.apple.com). The core sends a GET request through the active proxy rules: 2xx shows available with latency, 401/403/429 shows restricted, and timeouts or network errors show unavailable. Drag rows in Manage Services to pin custom sites to the dashboard card.';
+
+  @override
+  String get serviceCustomName => 'Name';
+
+  @override
+  String get serviceCustomNameHint => 'Optional; defaults to host';
+
+  @override
+  String get serviceCustomUrl => 'Test URL';
+
+  @override
+  String get serviceCustomUrlHint => 'https://example.com';
+
+  @override
+  String get serviceCustomUrlInvalid => 'Enter a valid http:// or https:// URL';
+
+  @override
+  String get hideProxy => 'Hide proxy';
+
+  @override
+  String get hiddenProxies => 'Hidden proxies';
+
+  @override
+  String get unhideProxy => 'Unhide proxy';
+
+  @override
+  String get restoreAllHiddenProxies => 'Restore all';
+
+  @override
+  String proxyHiddenTip(String name) {
+    return 'Hidden $name';
+  }
+
+  @override
+  String get jumpToSubscription => 'Jump to subscription';
+
+  @override
+  String get startupWindow => 'Startup window';
+
+  @override
+  String get startupWindowSize => 'Window size';
+
+  @override
+  String get startupWindowSizeRemember => 'Remember last size';
+
+  @override
+  String get startupWindowSizeDefault => 'Default (1280 × 880)';
+
+  @override
+  String get startupWindowSizeCompact => 'Compact (1024 × 720)';
+
+  @override
+  String get startupWindowSizeLarge => 'Large (1440 × 960)';
+
+  @override
+  String get startupWindowSizeCustom => 'Custom';
+
+  @override
+  String get startupWindowSizeMaximized => 'Maximized';
+
+  @override
+  String get startupWindowCustomSize => 'Custom size';
+
+  @override
+  String get startupWindowWidth => 'Width';
+
+  @override
+  String get startupWindowHeight => 'Height';
+
+  @override
+  String startupWindowSizeRangeTip(String label, int min, int max) {
+    return '$label must be between $min and $max';
+  }
+
+  @override
+  String get startupWindowUseCurrentSize => 'Use current window size';
+
+  @override
+  String get rememberWindowPosition => 'Remember last position';
+
+  @override
+  String get rememberWindowMaximized => 'Remember maximized state';
 }

@@ -189,7 +189,7 @@ enum AccessControlMode { acceptSelected, rejectSelected }
 
 enum AccessSortType { none, name, time }
 
-enum ProfileType { file, url, custom }
+enum ProfileType { file, url, custom, bundle }
 
 enum ResultType {
   @JsonValue(0)
@@ -209,7 +209,30 @@ enum CoreEventType {
   geoUpdate,
   routeChanged,
   dialerLoop,
+  speedTest,
 }
+
+enum SpeedTestProvider { apple, cloudflare, speedtest }
+
+enum SpeedTestProtocol {
+  http1('h1', 'HTTP/1.1'),
+  http2('h2', 'HTTP/2'),
+  quic('h3', 'HTTP/3 (QUIC)');
+
+  final String value;
+  final String label;
+
+  const SpeedTestProtocol(this.value, this.label);
+
+  static SpeedTestProtocol fromValue(String value) {
+    return SpeedTestProtocol.values.firstWhere(
+      (item) => item.value == value,
+      orElse: () => SpeedTestProtocol.http2,
+    );
+  }
+}
+
+enum SpeedTestPhase { connecting, latency, download, upload, done }
 
 enum FindProcessMode { always, strict }
 
@@ -456,6 +479,7 @@ enum FunctionTag {
   dnsQueries,
   loadedProvider,
   saveSharedFile,
+  syncSharedState,
   suspend,
   coreErrorNotifier,
   dialerLoopNotifier,
@@ -896,6 +920,17 @@ enum MitmRemoveOutcome { removed, userStore, needsRoot, failed }
 enum CoreStatus { connecting, connected, disconnected }
 
 enum UpdatingScope { core, local }
+
+enum ProfileUsageStyle { ring, bar, concentric }
+
+enum WindowStartupSize {
+  remember,
+  defaultSize,
+  compact,
+  large,
+  custom,
+  maximized,
+}
 
 /// Why the Android service gave up a start, by the code `ServiceStateMachine`
 /// sends with its stopped report.

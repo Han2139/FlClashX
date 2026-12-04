@@ -197,6 +197,7 @@ var methodHandlers = map[CoreMethod]methodHandler{
 	profileOutboundsMethod:   withFallible(handleGetProfileOutbounds),
 	profileBuildMethod:       withFallible(handleBuildProfile),
 	profileClearEffectMethod: command(handleClearEffect),
+	profileMergeMethod:       withFallible(handleMergeProfiles),
 
 	proxyListMethod:       withoutArguments(handleGetProxies),
 	proxySelectMethod:     withArguments(handleChangeProxy),
@@ -237,6 +238,11 @@ var methodHandlers = map[CoreMethod]methodHandler{
 
 	probeOutboundIPMethod: withArguments(handleOutboundIp),
 	probeServicesMethod:   withArguments(handleServiceCheck),
+
+	speedTestStartMethod:   withFallible(handleStartSpeedTest),
+	speedTestProbeMethod:   withFallible(handleProbeSpeedTest),
+	speedTestCancelMethod:  withoutArguments(handleCancelSpeedTest),
+	speedTestServersMethod: withFallible(handleSpeedTestServers),
 }
 
 func watchRouteHandler(call *MethodCall) (any, error) {

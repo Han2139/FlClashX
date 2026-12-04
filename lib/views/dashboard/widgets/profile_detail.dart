@@ -21,9 +21,12 @@ const _statSpacing = 8.0;
 
 Future<void> syncProfile(WidgetRef ref, Profile profile) async {
   await globalState.loadingRun(() async {
-    await ref
-        .read(profilesActionProvider.notifier)
-        .updateProfile(profile, showLoading: true);
+    final action = ref.read(profilesActionProvider.notifier);
+    if (profile.type == ProfileType.bundle) {
+      await action.generateBundle(profile.id, refresh: true);
+    } else {
+      await action.updateProfile(profile, showLoading: true);
+    }
   }, tag: LoadingTag.profiles);
 }
 

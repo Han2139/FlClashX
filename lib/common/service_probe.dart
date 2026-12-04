@@ -72,6 +72,61 @@ List<ServiceTarget> orderServiceTargets(List<String> order) {
   }.toList();
 }
 
+@immutable
+class ServiceDescriptor {
+  const ServiceDescriptor.builtin(ServiceTarget target)
+    : builtin = target,
+      custom = null;
+
+  const ServiceDescriptor.custom(CustomServiceConfig service)
+    : builtin = null,
+      custom = service;
+
+  final ServiceTarget? builtin;
+  final CustomServiceConfig? custom;
+
+  bool get isCustom => custom != null;
+  String get id => builtin?.id ?? custom!.id;
+  String get label => builtin?.label ?? custom!.label;
+  String? get icon => builtin?.icon;
+  String? get url => custom?.url;
+
+  @override
+  bool operator ==(Object other) =>
+      other is ServiceDescriptor &&
+      other.builtin == builtin &&
+      other.custom == custom;
+
+  @override
+  int get hashCode => Object.hash(builtin, custom);
+}
+
+List<ServiceDescriptor> orderServiceDescriptors(
+  List<String> order,
+  List<CustomServiceConfig> customServices,
+) {
+  final byId = <String, ServiceDescriptor>{
+    for (final target in ServiceTarget.values)
+      target.id: ServiceDescriptor.builtin(target),
+    for (final service in customServices)
+      service.id: ServiceDescriptor.custom(service),
+  };
+  final result = <ServiceDescriptor>[];
+  final seen = <String>{};
+  for (final id in order) {
+    final descriptor = byId[id];
+    if (descriptor != null && seen.add(id)) {
+      result.add(descriptor);
+    }
+  }
+  for (final entry in byId.entries) {
+    if (seen.add(entry.key)) {
+      result.add(entry.value);
+    }
+  }
+  return result;
+}
+
 class ServiceCheck {
   const ServiceCheck(
     this.status, {
@@ -167,6 +222,27 @@ Future<Map<ServiceTarget, ServiceCheck>> checkServices(
     for (final item in items)
       ?ServiceTarget.byId(item.name): ServiceCheck.of(item),
   };
+}
+
+Future<Map<CustomServiceConfig, ServiceCheck>> checkCustomServices(
+  CoreController core, {
+  String proxyName = '',
+  List<CustomServiceConfig> targets = const [],
+  Duration timeout = probeTimeoutDuration,
+}) async {
+  if (targets.isEmpty) return const {};
+  final byId = {for (final target in targets) target.id: target};
+  final items = await core.serviceCheck(
+    ServiceCheckParams(
+      proxyName: proxyName,
+      custom: [
+        for (final target in targets)
+          CustomServiceCheckTarget(name: target.id, url: target.url),
+      ],
+      timeout: timeout.inMilliseconds,
+    ),
+  );
+  return {for (final item in items) ?byId[item.name]: ServiceCheck.of(item)};
 }
 
 IpInfo Function(String) _json(IpInfo Function(Map<String, dynamic>) parse) {

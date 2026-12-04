@@ -72,7 +72,7 @@ class WifiSsidPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     }
 
     companion object {
-        private const val CHANNEL_NAME = "${Components.PACKAGE_NAME}/wifi_ssid"
+        private const val CHANNEL_NAME = "${Components.CHANNEL_PREFIX}/wifi_ssid"
         private const val METHOD_GET_SSID = "getSsid"
         private const val METHOD_CHECK_PERMISSION = "checkPermission"
         private const val METHOD_REQUEST_PERMISSION = "requestPermission"

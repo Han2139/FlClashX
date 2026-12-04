@@ -1,8 +1,11 @@
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:fl_clash/common/window.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/config.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rust_api/window.dart';
 
@@ -488,5 +491,101 @@ void main() {
           'the macOS runner cancels every quit and closing its last window '
           'leaves the process running, so both have to end in onExit',
     );
+  });
+
+  group('startup window settings', () {
+    const primaryDisplay = DesktopDisplay(
+      bounds: Rect.fromLTWH(0, 0, 1920, 1080),
+      workArea: Rect.fromLTWH(0, 0, 1920, 1040),
+      scaleFactor: 1,
+      isPrimary: true,
+    );
+
+    void installDisplayFake() {
+      fake = FakeDesktopWindow((call) {
+        return switch (call.method) {
+          'isEffectSupported' => true,
+          'isPositionSupported' => true,
+          'isVisible' => isVisible,
+          'isMaximized' => isMaximized,
+          'isFullScreen' => isFullScreen,
+          'isMinimized' => isMinimized,
+          'getBounds' => bounds,
+          'getPrimaryDisplay' => primaryDisplay,
+          'getDisplays' => const [primaryDisplay],
+          'getCursorPosition' => const Offset(100, 100),
+          _ => null,
+        };
+      }).install();
+    }
+
+    test('applies custom startup size and centers when rememberWindowPosition is false', () async {
+      installDisplayFake();
+      bounds = const Rect.fromLTWH(0, 0, 1100, 760);
+
+      await Window().applyStartupGeometry(
+        const WindowProps(width: 900, height: 600, left: 80, top: 90, maximized: true),
+        const AppSettingProps(
+          windowStartupSize: WindowStartupSize.custom,
+          windowStartupWidth: 1100,
+          windowStartupHeight: 760,
+          rememberWindowPosition: false,
+          rememberWindowMaximized: true,
+        ),
+      );
+
+      final boundsCalls = fake.calls
+          .where((c) => c.method == 'setBounds')
+          .toList();
+      expect(boundsCalls.first.arguments, {'width': 1100.0, 'height': 760.0});
+      if (!Platform.isMacOS) {
+        final centered = await calcWindowPosition(
+          bounds.size,
+          Alignment.center,
+          currentScale: Platform.isWindows
+              ? PlatformDispatcher.instance.implicitView?.devicePixelRatio ?? 1
+              : null,
+        );
+        expect(boundsCalls.last.arguments, {
+          'x': centered.dx,
+          'y': centered.dy,
+        });
+      }
+      expect(fake.methods, isNot(contains('maximize')));
+    });
+
+    testWidgets('defers maximize until show when remember or always is set', (
+      tester,
+    ) async {
+      installDisplayFake();
+
+      await Window().applyStartupGeometry(
+        const WindowProps(width: 1000, height: 700, maximized: true),
+        const AppSettingProps(
+          windowStartupSize: WindowStartupSize.remember,
+          rememberWindowMaximized: true,
+        ),
+      );
+      expect(fake.methods, isNot(contains('maximize')));
+
+      await Window().show();
+      expect(
+        fake.methods,
+        containsAllInOrder(<String>['show', 'maximize', 'focus']),
+      );
+
+      fake.calls.clear();
+      await Window().show();
+      expect(fake.methods, isNot(contains('maximize')));
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    test('captureNormalGeometry clears maximized flag', () async {
+      final captured = await Window().captureNormalGeometry(
+        const WindowProps(maximized: true),
+      );
+      expect(captured, isNotNull);
+      expect(captured!.maximized, isFalse);
+    });
   });
 }

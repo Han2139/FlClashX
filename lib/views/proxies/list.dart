@@ -24,10 +24,10 @@ class ProxiesListView extends ConsumerStatefulWidget {
   const ProxiesListView({super.key});
 
   @override
-  ConsumerState<ProxiesListView> createState() => _ProxiesListViewState();
+  ConsumerState<ProxiesListView> createState() => ProxiesListViewState();
 }
 
-class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
+class ProxiesListViewState extends ConsumerState<ProxiesListView> {
   late final ScrollController _controller;
   int _columns = 1;
   int _groupColumns = 1;
@@ -153,6 +153,47 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
       return;
     }
     animateScrollTo(_controller, _getGroupOffset(groupName) + rowOffset);
+  }
+
+  void scrollToPrefix(String prefixToken) {
+    if (prefixToken.isEmpty) {
+      return;
+    }
+    final state = ref.read(proxiesListStateProvider);
+    final rowExtent = getRowExtent(state.proxyCardType);
+    Group? firstMatch;
+    double? firstOffset;
+    for (final group in state.groups) {
+      final offset = proxyRowOffsetWhere(
+        proxies: group.all,
+        predicate: (proxy) => proxy.name.startsWith(prefixToken),
+        columns: _columns,
+        rowExtent: rowExtent,
+      );
+      if (offset == null) continue;
+      if (state.currentUnfoldSet.contains(group.name)) {
+        animateScrollTo(_controller, _getGroupOffset(group.name) + offset);
+        return;
+      }
+      firstMatch ??= group;
+      firstOffset ??= offset;
+    }
+    if (firstMatch == null || firstOffset == null) {
+      return;
+    }
+    final targetGroup = firstMatch;
+    final targetRowOffset = firstOffset;
+    ref.read(proxiesActionProvider.notifier).updateCurrentUnfoldSet({
+      ...state.currentUnfoldSet,
+      targetGroup.name,
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      animateScrollTo(
+        _controller,
+        _getGroupOffset(targetGroup.name) + targetRowOffset,
+      );
+    });
   }
 
   @override

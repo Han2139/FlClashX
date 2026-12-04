@@ -3,6 +3,7 @@ part of '../action.dart';
 @Riverpod(keepAlive: true)
 class ProfilesAction extends _$ProfilesAction {
   CoreController get _core => ref.read(coreHandlerProvider);
+  final _bundleScheduler = SerialTaskScheduler();
 
   @override
   void build() {}
@@ -40,6 +41,19 @@ class ProfilesAction extends _$ProfilesAction {
   Future<void> deleteProfile(int id) async {
     await ref.read(profilesProvider.notifier).del(id);
     await clearEffect(id);
+    unawaited(_detachBundleMember(id));
+    if (ref.read(appSettingProvider).expandedBundleIds.contains(id)) {
+      ref
+          .read(appSettingProvider.notifier)
+          .update(
+            (state) => state.copyWith(
+              expandedBundleIds: [
+                for (final bundleId in state.expandedBundleIds)
+                  if (bundleId != id) bundleId,
+              ],
+            ),
+          );
+    }
     final currentProfileId = ref.read(currentProfileIdProvider);
     if (currentProfileId == id) {
       final profiles = ref.read(profilesProvider);
@@ -87,12 +101,14 @@ class ProfilesAction extends _$ProfilesAction {
     if (profile.type == ProfileType.custom) {
       return const [];
     }
+    final bundles = ref.read(profilesProvider).bundlesOf(profile.id);
     final users = await ref
         .read(clashProvidersActionProvider.notifier)
         .profilesReferencing(ProviderKind.proxy, profile.realLabel);
+    final seen = <int>{};
     return [
-      for (final user in users)
-        if (user.id != profile.id) user,
+      for (final user in [...bundles, ...users])
+        if (user.id != profile.id && seen.add(user.id)) user,
     ];
   }
 
@@ -144,12 +160,16 @@ class ProfilesAction extends _$ProfilesAction {
   }
 
   Future<void> updateProfiles() async {
-    for (final id in [
-      for (final profile in ref.read(profilesProvider)) profile.id,
-    ]) {
+    final ids = [for (final profile in ref.read(profilesProvider)) profile.id];
+    for (final id in ids) {
       final profile = ref.read(profilesProvider).getProfile(id);
       if (profile == null || profile.type != ProfileType.url) continue;
       await updateProfile(profile, showLoading: true);
+    }
+    for (final id in ids) {
+      final profile = ref.read(profilesProvider).getProfile(id);
+      if (profile == null || profile.type != ProfileType.bundle) continue;
+      await generateBundle(profile.id, refresh: false);
     }
   }
 
@@ -192,6 +212,14 @@ class ProfilesAction extends _$ProfilesAction {
             {label},
             force: true,
           ),
+        );
+      }
+      for (final bundle in ref.read(profilesProvider).bundlesOf(profile.id)) {
+        unawaited(
+          generateBundle(bundle.id).catchError((Object e) {
+            commonPrint.log(compactError(e), logLevel: LogLevel.warning);
+            return const <UpdatingMessage>[];
+          }),
         );
       }
     } finally {
@@ -474,6 +502,221 @@ class ProfilesAction extends _$ProfilesAction {
     final url = await globalState.safeRun(picker.pickerConfigQRCode);
     if (url == null) return;
     unawaited(addProfileFromLink(url));
+  }
+
+  Future<Profile> importProfileForBundle(String url) async {
+    final profile = await _withAgeSecretKey(
+      Profile.normal(url: url),
+      _download,
+    );
+    putProfile(profile);
+    return profile;
+  }
+
+  Future<Profile> createBundle({
+    required String label,
+    required List<BundleMember> members,
+    bool collapsed = true,
+    bool nodesOnly = false,
+    ProfileUsageStyle usageStyle = ProfileUsageStyle.ring,
+    int? scriptId,
+  }) {
+    return _bundleScheduler.run(() async {
+      final profile = Profile.bundle(
+        label: label,
+        scriptId: scriptId,
+        bundle: ProfileBundle(
+          members: members,
+          collapsed: collapsed,
+          nodesOnly: nodesOnly,
+          usageStyle: usageStyle,
+        ),
+      );
+      final generated = await _generateBundle(profile, refresh: false);
+      putProfile(generated);
+      return generated;
+    });
+  }
+
+  Future<void> updateBundle({
+    required int id,
+    required String label,
+    required List<BundleMember> members,
+    required bool collapsed,
+    required bool nodesOnly,
+    ProfileUsageStyle? usageStyle,
+    int? scriptId,
+    bool regenerate = true,
+  }) async {
+    final current = ref.read(profilesProvider).getProfile(id);
+    final bundle = current?.bundle;
+    if (current == null || bundle == null) return;
+    final updated = current.copyWith(
+      label: label,
+      scriptId: scriptId,
+      bundle: bundle.copyWith(
+        members: members,
+        collapsed: collapsed,
+        nodesOnly: nodesOnly,
+        usageStyle: usageStyle ?? bundle.usageStyle,
+      ),
+    );
+    ref.read(profilesProvider.notifier).put(updated);
+    if (regenerate) {
+      await generateBundle(id);
+    } else if (id == ref.read(currentProfileIdProvider) &&
+        scriptId != current.scriptId) {
+      ref
+          .read(setupActionProvider.notifier)
+          .applyProfileDebounce(silence: true);
+    }
+  }
+
+  void setBundleUsageStyle(int id, ProfileUsageStyle style) {
+    final current = ref.read(profilesProvider).getProfile(id);
+    final bundle = current?.bundle;
+    if (current == null || bundle == null || bundle.usageStyle == style) return;
+    ref
+        .read(profilesProvider.notifier)
+        .put(current.copyWith(bundle: bundle.copyWith(usageStyle: style)));
+  }
+
+  Future<List<UpdatingMessage>> generateBundle(int id, {bool refresh = false}) {
+    return _bundleScheduler.run(() async {
+      final current = ref.read(profilesProvider).getProfile(id);
+      if (current == null || current.bundle == null) return const [];
+      final operation = ref
+          .read(updatingKeysProvider.notifier)
+          .start(current.updatingKey);
+      try {
+        final generated = await _generateBundle(current, refresh: refresh);
+        final latest = ref.read(profilesProvider).getProfile(id);
+        final latestBundle = latest?.bundle;
+        if (latest == null || latestBundle == null) return const [];
+        final failures = generated.bundle?.failures ?? const <String, String>{};
+        ref
+            .read(profilesProvider.notifier)
+            .put(
+              latest.copyWith(
+                lastUpdateDate: generated.lastUpdateDate,
+                bundle: latestBundle.copyWith(
+                  report: generated.bundle?.report ?? latestBundle.report,
+                  failures: failures,
+                ),
+              ),
+            );
+        if (id == ref.read(currentProfileIdProvider)) {
+          ref
+              .read(setupActionProvider.notifier)
+              .applyProfileDebounce(silence: true);
+        }
+        final allProfiles = ref.read(profilesProvider);
+        return [
+          for (final entry in failures.entries)
+            UpdatingMessage(
+              label:
+                  allProfiles.getProfile(int.tryParse(entry.key))?.realLabel ??
+                  entry.key,
+              message: entry.value,
+            ),
+        ];
+      } finally {
+        ref
+            .read(updatingKeysProvider.notifier)
+            .stop(current.updatingKey, operation);
+      }
+    });
+  }
+
+  Future<void> _detachBundleMember(int memberId) async {
+    final affected = ref.read(profilesProvider).bundlesOf(memberId);
+    for (final profile in affected) {
+      final bundle = profile.bundle;
+      if (bundle == null) continue;
+      final members = [
+        for (final member in bundle.members)
+          if (member.id != memberId) member,
+      ];
+      final failures = Map<String, String>.from(bundle.failures)
+        ..remove(memberId.toString());
+      ref
+          .read(profilesProvider.notifier)
+          .put(
+            profile.copyWith(
+              bundle: bundle.copyWith(members: members, failures: failures),
+            ),
+          );
+      if (members.isNotEmpty) {
+        try {
+          await generateBundle(profile.id);
+        } catch (e) {
+          commonPrint.log(compactError(e), logLevel: LogLevel.warning);
+        }
+      }
+    }
+  }
+
+  Future<Profile> _generateBundle(
+    Profile profile, {
+    required bool refresh,
+  }) async {
+    final bundle = profile.bundle;
+    final members = bundle?.members ?? const <BundleMember>[];
+    final failures = <String, String>{};
+    if (refresh) {
+      for (final member in members) {
+        final target = ref.read(profilesProvider).getProfile(member.id);
+        if (target == null || target.type != ProfileType.url) continue;
+        try {
+          final updated = await target.update(
+            validate: (path, key) => _core.validateProfile(path, key),
+          );
+          final latest = ref.read(profilesProvider).getProfile(target.id);
+          if (latest != null) {
+            ref
+                .read(profilesProvider.notifier)
+                .put(
+                  latest.copyWith(
+                    label: latest.label.takeFirstValid([updated.label]),
+                    subscriptionInfo: updated.subscriptionInfo,
+                    lastUpdateDate: updated.lastUpdateDate,
+                  ),
+                );
+          }
+        } catch (e) {
+          failures[member.id.toString()] = compactError(e);
+        }
+      }
+    }
+    final profiles = ref.read(profilesProvider);
+    final inputs = <({String prefix, String path})>[];
+    for (final member in members) {
+      final target = profiles.getProfile(member.id);
+      if (target == null) continue;
+      final path = await appPath.getProfilePath(target.id.toString());
+      final file = File(path);
+      if (!await file.exists()) {
+        failures[member.id.toString()] = 'File not found';
+        continue;
+      }
+      inputs.add((
+        prefix: member.prefix ?? bundlePrefixOf(target.realLabel),
+        path: path,
+      ));
+    }
+    if (inputs.isEmpty) {
+      throw MessageException(currentAppLocalizations.bundleNoMembers);
+    }
+    final output = await appPath.getProfilePath(profile.id.toString());
+    final report = await _core.mergeProfiles(
+      output: output,
+      members: inputs,
+      nodesOnly: bundle?.nodesOnly ?? false,
+    );
+    return profile.copyWith(
+      lastUpdateDate: DateTime.now(),
+      bundle: bundle?.copyWith(report: report, failures: failures),
+    );
   }
 
   Future<void> clearEffect(int profileId) async {

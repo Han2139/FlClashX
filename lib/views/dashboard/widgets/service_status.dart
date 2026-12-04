@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/features/features.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/providers/routed_probe.dart';
@@ -12,6 +13,7 @@ import 'package:fl_clash/views/dashboard/layout.dart';
 import 'package:fl_clash/views/dashboard/style.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -81,7 +83,7 @@ class _ServiceView {
     : phase = entry.phase,
       check = entry.value;
 
-  final ServiceTarget target;
+  final ServiceDescriptor target;
   final ProbePhase phase;
   final ServiceCheck? check;
 
@@ -113,6 +115,8 @@ class _ServiceView {
   };
 }
 
+const serviceStatusCountOptions = [2, 4, 6, 8];
+
 class ServiceStatusCard extends ConsumerStatefulWidget {
   const ServiceStatusCard({super.key, this.columns = 2});
 
@@ -124,8 +128,9 @@ class ServiceStatusCard extends ConsumerStatefulWidget {
 
 class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard> {
   late final ServiceStatus _services;
-  Set<ServiceTarget> _shown = const {};
-  Set<ServiceTarget> _watched = const {};
+  late final CustomServiceStatus _customServices;
+  Set<ServiceDescriptor> _shown = const {};
+  Set<ServiceDescriptor> _watched = const {};
   int? _shownCount;
   var _syncScheduled = false;
 
@@ -133,17 +138,48 @@ class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard> {
   void initState() {
     super.initState();
     _services = ref.read(serviceStatusProvider.notifier);
+    _customServices = ref.read(customServiceStatusProvider.notifier);
   }
 
   @override
   void dispose() {
-    for (final target in _watched) {
-      _services.unwatch(target);
+    for (final entry in _watched) {
+      _unwatchEntry(entry);
     }
     super.dispose();
   }
 
-  void _syncShown(Set<ServiceTarget> shown, int count) {
+  void _watchEntry(ServiceDescriptor entry) {
+    if (entry.builtin case final target?) {
+      _services.watch(target);
+    } else if (entry.custom case final custom?) {
+      _customServices.watch(custom);
+    }
+  }
+
+  void _unwatchEntry(ServiceDescriptor entry) {
+    if (entry.builtin case final target?) {
+      _services.unwatch(target);
+    } else if (entry.custom case final custom?) {
+      _customServices.unwatch(custom);
+    }
+  }
+
+  void _refreshEntries(Iterable<ServiceDescriptor> entries) {
+    final builtins = <ServiceTarget>[];
+    final customs = <CustomServiceConfig>[];
+    for (final entry in entries) {
+      if (entry.builtin case final target?) {
+        builtins.add(target);
+      } else if (entry.custom case final custom?) {
+        customs.add(custom);
+      }
+    }
+    if (builtins.isNotEmpty) _services.refresh(builtins);
+    if (customs.isNotEmpty) _customServices.refresh(customs);
+  }
+
+  void _syncShown(Set<ServiceDescriptor> shown, int count) {
     if (setEquals(shown, _shown) && count == _shownCount) return;
     _shown = shown;
     _shownCount = count;
@@ -155,10 +191,10 @@ class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard> {
       ref.read(shownServiceCountProvider.notifier).value = _shownCount!;
       final shown = _shown;
       for (final target in shown.difference(_watched)) {
-        _services.watch(target);
+        _watchEntry(target);
       }
       for (final target in _watched.difference(shown)) {
-        _services.unwatch(target);
+        _unwatchEntry(target);
       }
       _watched = shown;
     });
@@ -169,17 +205,29 @@ class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard> {
     final density = DashboardDensityScope.of(context);
     final mobile = !density.isDesktop;
     final appLocalizations = context.appLocalizations;
-    // At most four: what the Core checks at once (serviceCheckConcurrency).
-    final shownCount = (mobile ? 1 : 2) * widget.columns;
+    final allEnabled = ref.watch(enabledServiceEntriesProvider);
+    final shownCount = mobile
+        ? ref
+              .watch(
+                appSettingProvider.select((state) => state.serviceStatusCount),
+              )
+              .clamp(1, max(1, allEnabled.length))
+              .toInt()
+        : 2 * widget.columns;
     final stacked = widget.columns == 1;
-    final shown = ref
-        .watch(enabledServiceTargetsProvider)
-        .take(shownCount)
-        .toList();
+    final shown = allEnabled.take(shownCount).toList();
     _syncShown(shown.toSet(), shownCount);
     final state = ref.watch(serviceStatusProvider);
+    final customState = ref.watch(customServiceStatusProvider);
+    ProbeEntry<ServiceCheck> entryOf(ServiceDescriptor item) =>
+        item.builtin != null
+        ? state.entryOf(item.builtin!)
+        : customState.entryOf(item.custom!);
+    bool isLoading(ServiceDescriptor item) => item.builtin != null
+        ? state.isLoading(item.builtin!)
+        : customState.isLoading(item.custom!);
     final services = [
-      for (final target in shown) _ServiceView(target, state.entryOf(target)),
+      for (final target in shown) _ServiceView(target, entryOf(target)),
     ];
     final problems = services.where((service) => service.abnormal).length;
     final verdict = problems > 0
@@ -229,8 +277,8 @@ class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard> {
                     children: [
                       if (!stacked)
                         _CheckAllButton(
-                          loading: shown.any(state.isLoading),
-                          onPressed: () => _services.refresh(shown),
+                          loading: shown.any(isLoading),
+                          onPressed: () => _refreshEntries(shown),
                         ),
                       DashboardIconButton(
                         glyph: AppGlyphs.chevronForward,
@@ -376,11 +424,11 @@ class _ServiceCell extends StatelessWidget {
                   padding: const EdgeInsetsDirectional.fromSTEB(
                     _inset,
                     0,
-                    12,
+                    8,
                     0,
                   ),
                   child: Row(
-                    spacing: 8,
+                    spacing: 6,
                     children: [
                       badge,
                       Expanded(child: text),
@@ -535,7 +583,7 @@ class _ServiceBadge extends StatelessWidget {
 
   static const _glyphShare = 0.56;
 
-  final ServiceTarget target;
+  final ServiceDescriptor target;
   final double size;
   final double? radius;
   final Color? dot;
@@ -543,9 +591,21 @@ class _ServiceBadge extends StatelessWidget {
   final Color? color;
   final Color? ink;
 
+  String _monogramOf(String label) {
+    final trimmed = label.trim();
+    if (trimmed.isEmpty) return '?';
+    return String.fromCharCode(trimmed.runes.first).toUpperCase();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
+    final fgColor =
+        ink ??
+        (enabled
+            ? colorScheme.onSurfaceVariant
+            : colorScheme.onSurfaceVariant.opacity38);
+    final iconName = target.icon;
     return CustomPaint(
       size: Size.square(size),
       painter: _BadgePainter(
@@ -558,19 +618,26 @@ class _ServiceBadge extends StatelessWidget {
       child: SizedBox.square(
         dimension: size,
         child: Center(
-          child: SvgPicture.asset(
-            'assets/images/services/${target.icon}.svg',
-            width: size * _glyphShare,
-            height: size * _glyphShare,
-            excludeFromSemantics: true,
-            theme: SvgTheme(
-              currentColor:
-                  ink ??
-                  (enabled
-                      ? colorScheme.onSurfaceVariant
-                      : colorScheme.onSurfaceVariant.opacity38),
-            ),
-          ),
+          child: iconName != null
+              ? SvgPicture.asset(
+                  'assets/images/services/$iconName.svg',
+                  width: size * _glyphShare,
+                  height: size * _glyphShare,
+                  excludeFromSemantics: true,
+                  theme: SvgTheme(currentColor: fgColor),
+                )
+              : Text(
+                  _monogramOf(target.label),
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: size * 0.44,
+                    fontWeight: FontWeight.w700,
+                    height: 1,
+                    color: enabled
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant.opacity38,
+                  ),
+                ),
         ),
       ),
     );
@@ -641,18 +708,35 @@ class ServiceStatusSheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final targets = ref.watch(enabledServiceTargetsProvider);
+    final targets = ref.watch(enabledServiceEntriesProvider);
     final state = ref.watch(serviceStatusProvider);
+    final customState = ref.watch(customServiceStatusProvider);
     final services = ref.read(serviceStatusProvider.notifier);
+    final customServices = ref.read(customServiceStatusProvider.notifier);
     final localizations = context.appLocalizations;
+
+    ProbeEntry<ServiceCheck> entryOf(ServiceDescriptor item) =>
+        item.builtin != null
+        ? state.entryOf(item.builtin!)
+        : customState.entryOf(item.custom!);
+    bool isLoading(ServiceDescriptor item) => item.builtin != null
+        ? state.isLoading(item.builtin!)
+        : customState.isLoading(item.custom!);
+    void refreshAll() {
+      final builtins = [for (final t in targets) ?t.builtin];
+      final customs = [for (final t in targets) ?t.custom];
+      if (builtins.isNotEmpty) services.refresh(builtins);
+      if (customs.isNotEmpty) customServices.refresh(customs);
+    }
+
     return Scaffold(
       title: localizations.serviceStatus,
       iconActions: [
         IconButtonData(
           glyph: AppGlyphs.bolt,
           tooltip: localizations.serviceCheckAll,
-          isLoading: targets.any(state.isLoading),
-          onPressed: () => services.refresh(targets),
+          isLoading: targets.any(isLoading),
+          onPressed: refreshAll,
         ),
         IconButtonData(
           glyph: AppGlyphs.sliders,
@@ -678,8 +762,14 @@ class ServiceStatusSheet extends ConsumerWidget {
                   position: ItemPosition.get(index, targets.length),
                   child: _ServiceRow(
                     target: target,
-                    entry: state.entryOf(target),
-                    onCheck: () => services.refresh([target]),
+                    entry: entryOf(target),
+                    onCheck: () {
+                      if (target.builtin case final b?) {
+                        services.refresh([b]);
+                      } else if (target.custom case final c?) {
+                        customServices.refresh([c]);
+                      }
+                    },
                   ),
                 );
               },
@@ -696,9 +786,10 @@ class ServiceManageView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final targets = ref.watch(serviceTargetsProvider);
-    final enabled = ref.watch(enabledServiceTargetsProvider);
+    final targets = ref.watch(serviceEntriesProvider);
+    final enabled = ref.watch(enabledServiceEntriesProvider);
     final settings = ref.read(appSettingProvider.notifier);
+    final l10n = context.appLocalizations;
 
     void reorder(int oldIndex, int newIndex) {
       settings.update(
@@ -711,7 +802,7 @@ class ServiceManageView extends ConsumerWidget {
       );
     }
 
-    void toggle(ServiceTarget target, bool value) {
+    void toggle(ServiceDescriptor target, bool value) {
       settings.update((state) {
         final disabled = {...state.disabledServices};
         if (value) {
@@ -723,31 +814,97 @@ class ServiceManageView extends ConsumerWidget {
       });
     }
 
-    final shown = enabled.take(ref.watch(shownServiceCountProvider)).toSet();
+    void openCustomEditor([CustomServiceConfig? editing]) {
+      Navigator.of(context).push(
+        PagedSheetRoute<void>(
+          builder: (_) => _CustomServiceEditorView(editing: editing),
+        ),
+      );
+    }
+
+    void deleteCustom(CustomServiceConfig service) {
+      settings.update((state) {
+        return state.copyWith(
+          customServices: [
+            for (final item in state.customServices)
+              if (item.id != service.id) item,
+          ],
+          serviceOrder: [
+            for (final id in state.serviceOrder)
+              if (id != service.id) id,
+          ],
+          disabledServices: [
+            for (final id in state.disabledServices)
+              if (id != service.id) id,
+          ],
+        );
+      });
+    }
+
+    final isMobile = ref.watch(isMobileViewProvider);
+    final selectedCount = ref.watch(
+      appSettingProvider.select((state) => state.serviceStatusCount),
+    );
+    final shown = enabled
+        .take(isMobile ? selectedCount : ref.watch(shownServiceCountProvider))
+        .toSet();
 
     Widget itemAt(int index) {
       final target = targets[index];
       final isEnabled = enabled.contains(target);
       final locked = isEnabled && enabled.length == 1;
+      final custom = target.custom;
       return _ServiceManageItem(
-        key: ValueKey(target),
+        key: ValueKey(target.id),
         target: target,
         index: index,
         position: ItemPosition.get(index, targets.length),
         enabled: isEnabled,
         shown: shown.contains(target),
         onChanged: locked ? null : (value) => toggle(target, value),
+        onEdit: custom == null ? null : () => openCustomEditor(custom),
+        onDelete: custom == null ? null : () => deleteCustom(custom),
       );
     }
 
     return Scaffold(
-      title: context.appLocalizations.serviceManage,
+      title: l10n.serviceManage,
+      iconActions: [
+        IconButtonData(
+          glyph: AppGlyphs.addCircle,
+          tooltip: l10n.serviceAddCustom,
+          onPressed: () => openCustomEditor(),
+        ),
+      ],
       body: CustomScrollView(
         shrinkWrap: true,
         slivers: [
           SliverToBoxAdapter(
             child: SizedBox(height: context.contentTopPadding),
           ),
+          if (isMobile)
+            SliverPadding(
+              padding: context.listInsets.page(bottom: 16),
+              sliver: SliverToBoxAdapter(
+                child: generateSection(
+                  items: [
+                    ListItem<int>.options(
+                      title: Text(l10n.serviceStatusCount),
+                      options: serviceStatusCountOptions,
+                      value: serviceStatusCountOptions.contains(selectedCount)
+                          ? selectedCount
+                          : 4,
+                      textBuilder: (value) => '$value',
+                      onChanged: (value) {
+                        settings.update(
+                          (state) => state.copyWith(serviceStatusCount: value),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
           SliverPrismReorderableList(
             itemBuilder: (_, index) => itemAt(index),
             itemCount: targets.length,
@@ -755,7 +912,208 @@ class ServiceManageView extends ConsumerWidget {
                 commonProxyDecorator(itemAt(index), index, animation),
             onReorderItem: reorder,
           ),
-          SliverToBoxAdapter(child: SizedBox(height: 16 + context.bottomInset)),
+          SliverPadding(
+            padding: context.listInsets.page(
+              top: 16,
+              bottom: 16 + context.bottomInset,
+            ),
+            sliver: SliverToBoxAdapter(
+              child: generateSection(
+                items: [
+                  ListItem(
+                    leading: const GlyphIcon(AppGlyphs.addCircle),
+                    title: Text(l10n.serviceAddCustom),
+                    trailing: const GlyphIcon(AppGlyphs.chevronForward),
+                    onTap: () => openCustomEditor(),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CustomServiceEditorView extends ConsumerStatefulWidget {
+  const _CustomServiceEditorView({this.editing});
+
+  final CustomServiceConfig? editing;
+
+  @override
+  ConsumerState<_CustomServiceEditorView> createState() =>
+      _CustomServiceEditorViewState();
+}
+
+class _CustomServiceEditorViewState
+    extends ConsumerState<_CustomServiceEditorView> {
+  late final TextEditingController _nameController = TextEditingController(
+    text: widget.editing?.label ?? '',
+  );
+  late final TextEditingController _urlController = TextEditingController(
+    text: widget.editing?.url ?? '',
+  );
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _urlController.dispose();
+    super.dispose();
+  }
+
+  String _normalizeUrl(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) return '';
+    if (trimmed.contains('://')) return trimmed;
+    return 'https://$trimmed';
+  }
+
+  void _handleSave() {
+    final l10n = context.appLocalizations;
+    final normalized = _normalizeUrl(_urlController.text);
+    final uri = Uri.tryParse(normalized);
+    final scheme = uri?.scheme.toLowerCase();
+    if (uri == null ||
+        (scheme != 'http' && scheme != 'https') ||
+        uri.host.isEmpty) {
+      setState(() {
+        _errorText = l10n.serviceCustomUrlInvalid;
+      });
+      return;
+    }
+    final customLabel = _nameController.text.trim();
+    final label = customLabel.isNotEmpty ? customLabel : uri.host;
+    final settings = ref.read(appSettingProvider.notifier);
+    final editing = widget.editing;
+    if (editing != null) {
+      final updated = editing.copyWith(label: label, url: normalized);
+      settings.update(
+        (state) => state.copyWith(
+          customServices: [
+            for (final item in state.customServices)
+              item.id == editing.id ? updated : item,
+          ],
+        ),
+      );
+    } else {
+      final id = 'custom-${DateTime.now().microsecondsSinceEpoch}';
+      final created = CustomServiceConfig(
+        id: id,
+        label: label,
+        url: normalized,
+      );
+      settings.update(
+        (state) => state.copyWith(
+          customServices: [...state.customServices, created],
+          serviceOrder: [
+            id,
+            ...state.serviceOrder.where((existing) => existing != id),
+          ],
+        ),
+      );
+    }
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.appLocalizations;
+    final colorScheme = context.colorScheme;
+    final isEdit = widget.editing != null;
+    return Scaffold(
+      title: isEdit ? l10n.serviceEditCustom : l10n.serviceAddCustom,
+      confirmationAction: IconButtonData(
+        glyph: AppGlyphs.check,
+        tooltip: l10n.save,
+        onPressed: _handleSave,
+      ),
+      body: CustomScrollView(
+        shrinkWrap: true,
+        slivers: [
+          SliverToBoxAdapter(
+            child: SizedBox(height: context.contentTopPadding),
+          ),
+          SliverPadding(
+            padding: context.listInsets.page(bottom: 16),
+            sliver: SliverToBoxAdapter(
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: colorScheme.primary.opacity10,
+                  shape: AppShape.lg,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 10,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: GlyphIcon(
+                          AppGlyphs.info,
+                          size: 18,
+                          color: colorScheme.primary,
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          l10n.serviceCustomGuide,
+                          style: AppTextStyle.footnote
+                              .of(context)
+                              .copyWith(color: colorScheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: context.listInsets.page(bottom: 16 + context.bottomInset),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 8,
+                children: [
+                  generateSection(
+                    items: [
+                      FormRow(
+                        title: l10n.serviceCustomName,
+                        trailing: FormRowTextField(
+                          controller: _nameController,
+                          hintText: l10n.serviceCustomNameHint,
+                          textInputAction: TextInputAction.next,
+                        ),
+                      ),
+                      FormRow(
+                        title: l10n.serviceCustomUrl,
+                        trailing: FormRowTextField(
+                          controller: _urlController,
+                          hintText: l10n.serviceCustomUrlHint,
+                          keyboardType: TextInputType.url,
+                          textInputAction: TextInputAction.done,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_errorText != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        _errorText!,
+                        style: AppTextStyle.caption1
+                            .of(context)
+                            .copyWith(color: colorScheme.error),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -777,18 +1135,26 @@ class _ServiceManageItem extends StatelessWidget {
     required this.enabled,
     required this.shown,
     required this.onChanged,
+    this.onEdit,
+    this.onDelete,
   });
 
-  final ServiceTarget target;
+  final ServiceDescriptor target;
   final int index;
   final ItemPosition position;
   final bool enabled;
   final bool shown;
   final ValueChanged<bool>? onChanged;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
     final onChanged = this.onChanged;
+    final subtitleText = [
+      if (shown) context.appLocalizations.serviceShownOnDashboard,
+      ?target.url,
+    ].join(' · ');
     return ReorderDragStartListener(
       index: index,
       child: Padding(
@@ -811,14 +1177,41 @@ class _ServiceManageItem extends StatelessWidget {
             ),
             title: Text(
               target.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: enabled
                   ? null
                   : TextStyle(color: context.colorScheme.onSurfaceVariant),
             ),
-            subtitle: shown
-                ? Text(context.appLocalizations.serviceShownOnDashboard)
+            subtitle: subtitleText.isNotEmpty
+                ? Text(
+                    subtitleText,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  )
                 : null,
-            trailing: Switch(value: enabled, onChanged: onChanged),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (onEdit != null)
+                  IconButton(
+                    tooltip: context.appLocalizations.edit,
+                    onPressed: onEdit,
+                    icon: const GlyphIcon(AppGlyphs.edit, size: 18),
+                  ),
+                if (onDelete != null)
+                  IconButton(
+                    tooltip: context.appLocalizations.delete,
+                    onPressed: onDelete,
+                    icon: GlyphIcon(
+                      AppGlyphs.delete,
+                      size: 18,
+                      color: context.colorScheme.error,
+                    ),
+                  ),
+                Switch(value: enabled, onChanged: onChanged),
+              ],
+            ),
           ),
         ),
       ),
@@ -833,7 +1226,7 @@ class _ServiceRow extends ConsumerStatefulWidget {
     required this.onCheck,
   });
 
-  final ServiceTarget target;
+  final ServiceDescriptor target;
   final ProbeEntry<ServiceCheck> entry;
   final VoidCallback onCheck;
 

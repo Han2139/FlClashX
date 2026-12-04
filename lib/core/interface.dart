@@ -178,6 +178,26 @@ abstract class CoreHandlerInterface {
     );
   }
 
+  Future<BundleReport> mergeProfiles({
+    required String output,
+    required List<({String prefix, String path})> members,
+    bool nodesOnly = false,
+  }) {
+    return _query(
+      CoreMethod.profileMerge,
+      _model(BundleReport.fromJson),
+      arguments: {
+        'output': output,
+        'nodes-only': nodesOnly,
+        'members': [
+          for (final member in members)
+            {'prefix': member.prefix, 'path': member.path},
+        ],
+      },
+      timeout: const Duration(seconds: 60),
+    );
+  }
+
   Future<ProxiesData> getProxies() {
     return _query(CoreMethod.proxyList, _model(ProxiesData.fromJson));
   }
@@ -389,6 +409,45 @@ abstract class CoreHandlerInterface {
         params.timeout,
         budgetFactor: serviceSweepBudgetFactor,
       ),
+    );
+  }
+
+  Future<SpeedTestState> startSpeedTest(Map<String, Object?> params) {
+    return _query(
+      CoreMethod.speedTestStart,
+      _model(SpeedTestState.fromJson),
+      arguments: params,
+      timeout: const Duration(seconds: 120),
+    );
+  }
+
+  Future<SpeedTestState> probeSpeedTest(Map<String, Object?> params) {
+    return _query(
+      CoreMethod.speedTestProbe,
+      _model(SpeedTestState.fromJson),
+      arguments: params,
+      timeout: const Duration(seconds: 30),
+    );
+  }
+
+  Future<bool> cancelSpeedTest() {
+    return _query(CoreMethod.speedTestCancel, _cast<bool>);
+  }
+
+  Future<List<SpeedTestNode>> getSpeedTestServers({
+    String proxy = '',
+    String search = '',
+    bool useSystemDns = false,
+  }) {
+    return _query(
+      CoreMethod.speedTestServers,
+      _models(SpeedTestNode.fromJson),
+      arguments: {
+        'proxy': proxy,
+        'search': search,
+        'use-system-dns': useSystemDns,
+      },
+      timeout: const Duration(seconds: 30),
     );
   }
 

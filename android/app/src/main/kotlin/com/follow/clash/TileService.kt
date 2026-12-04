@@ -1,15 +1,14 @@
 package com.follow.clash
 
-import android.annotation.SuppressLint
 import android.os.Build
 import android.service.quicksettings.Tile
-import com.follow.clash.common.QuickAction
-import com.follow.clash.common.quickIntent
-import com.follow.clash.common.toPendingIntent
+import com.follow.clash.common.GlobalState
+import com.follow.clash.service.ServiceConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 class TileService : android.service.quicksettings.TileService() {
@@ -20,17 +19,32 @@ class TileService : android.service.quicksettings.TileService() {
         scope?.cancel()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).also { scope ->
             scope.launch {
-                ServiceState.runState.collect(::updateTile)
+                combine(
+                    ServiceState.runState,
+                    ServiceConfig.notificationParams,
+                ) { runState, params ->
+                    runState to params.title
+                }.collect { (runState, profileName) ->
+                    updateTile(runState, profileName)
+                }
             }
         }
     }
 
-    // Always route through QuickActionActivity: startActivityAndCollapse is
-    // what closes the shade, so toggling the service in place would leave
-    // the panel open after a tap.
+    // Toggle in place so the Quick Settings panel stays open after a tap.
     override fun onClick() {
         super.onClick()
-        openQuickAction()
+        val toggle = {
+            GlobalState.launch {
+                ServiceState.handleToggleAction()
+            }
+            Unit
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE && isLocked) {
+            unlockAndRun(toggle)
+        } else {
+            toggle()
+        }
     }
 
     override fun onStopListening() {
@@ -39,25 +53,19 @@ class TileService : android.service.quicksettings.TileService() {
         super.onStopListening()
     }
 
-    private fun updateTile(runState: RunState) {
+    private fun updateTile(runState: RunState, profileName: String) {
         qsTile?.apply {
             state = when (runState) {
                 RunState.STARTED -> Tile.STATE_ACTIVE
                 RunState.STARTING, RunState.STOPPING -> Tile.STATE_UNAVAILABLE
                 RunState.STOPPED -> Tile.STATE_INACTIVE
             }
+            label = if (runState == RunState.STARTED && profileName.isNotBlank()) {
+                profileName
+            } else {
+                getString(com.follow.clash.common.R.string.app_name)
+            }
             updateTile()
-        }
-    }
-
-    @SuppressLint("StartActivityAndCollapseDeprecated")
-    private fun openQuickAction() {
-        val intent = QuickAction.TOGGLE.quickIntent
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startActivityAndCollapse(intent.toPendingIntent)
-        } else {
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(intent)
         }
     }
 }

@@ -74,7 +74,27 @@ DelayMap delaysAtLastTestBatch(Ref ref) {
 
 @riverpod
 GroupsState visibleGroupsState(Ref ref) {
-  return _hideTimeoutProxies(ref, ref.watch(currentGroupsStateProvider));
+  final current = ref.watch(currentGroupsStateProvider);
+  final unhidden = _hideManualProxies(ref, current);
+  return _hideTimeoutProxies(ref, unhidden);
+}
+
+GroupsState _hideManualProxies(Ref ref, GroupsState groups) {
+  final hidden = ref.watch(
+    proxiesStyleSettingProvider.select(
+      (state) => SelectValue(state.hiddenProxies),
+    ),
+  );
+  if (hidden.value.isEmpty) {
+    return groups;
+  }
+  return groups.copyWith(
+    value: computeHideProxies(
+      groups: groups.value,
+      allGroups: ref.watch(groupsProvider),
+      hiddenProxies: hidden.value.toSet(),
+    ),
+  );
 }
 
 GroupsState _hideTimeoutProxies(Ref ref, GroupsState groups) {
@@ -103,7 +123,10 @@ GroupsState filterGroupsState(Ref ref, String query) {
   if (searchQuery.isEmpty) {
     return ref.watch(visibleGroupsStateProvider);
   }
-  final currentGroups = ref.watch(currentGroupsStateProvider);
+  final currentGroups = _hideManualProxies(
+    ref,
+    ref.watch(currentGroupsStateProvider),
+  );
   final matches = <Proxy, bool>{};
   final groups = currentGroups.value
       .map((group) {

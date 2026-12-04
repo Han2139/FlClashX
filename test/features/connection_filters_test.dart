@@ -39,10 +39,24 @@ void main() {
     final controller = connectionFilters();
     addTearDown(controller.dispose);
 
-    controller.status = ConnectionStatus.active;
-
+    expect(ConnectionStatus.values, [
+      ConnectionStatus.active,
+      ConnectionStatus.all,
+      ConnectionStatus.failed,
+    ]);
+    expect(controller.status, ConnectionStatus.active);
     expect(controller.isFiltering, isTrue);
     expect(controller.narrowsPastStatus, isFalse);
+    expect(
+      controller
+          .apply([_connection('a'), _connection('b', open: false)])
+          .map((info) => info.id),
+      ['a'],
+    );
+
+    controller.status = ConnectionStatus.all;
+    expect(controller.isFiltering, isFalse);
+    expect(controller.shows, isNull);
   });
 
   test('narrowing a facet to one value drops the conditions that widened its '

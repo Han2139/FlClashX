@@ -6,40 +6,42 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/foundation.dart';
 
-enum ConnectionStatus { all, active, failed }
+enum ConnectionStatus { active, all, failed }
 
 extension ConnectionStatusExt on ConnectionStatus {
   bool holds(TrackerInfo trackerInfo) => switch (this) {
-    ConnectionStatus.all => true,
     ConnectionStatus.active => trackerInfo.isActive,
+    ConnectionStatus.all => true,
     ConnectionStatus.failed => trackerInfo.failure != null,
   };
 
   String get label {
     final appLocalizations = currentAppLocalizations;
     return switch (this) {
-      ConnectionStatus.all => appLocalizations.connectionsAll,
       ConnectionStatus.active => appLocalizations.connectionsActive,
+      ConnectionStatus.all => appLocalizations.connectionsAll,
       ConnectionStatus.failed => appLocalizations.connectionsFailed,
     };
   }
 
   String emptyLabel(AppLocalizations appLocalizations) => switch (this) {
+    ConnectionStatus.active => appLocalizations.noActiveConnections,
     ConnectionStatus.all => appLocalizations.nullTip(
       appLocalizations.connections,
     ),
-    ConnectionStatus.active => appLocalizations.noActiveConnections,
     ConnectionStatus.failed => appLocalizations.noFailedConnections,
   };
 }
 
-/// A list's filters: one of [statuses], the first keeping all, values of the
-/// facets, and conditions; one field's widen each other, fields narrow.
+/// A list's filters: one of [statuses], [allStatus] (defaulting to the first)
+/// keeping all, values of the facets, and conditions; one field's widen each
+/// other, fields narrow.
 class ConditionFilterController<T extends Object, S extends Enum>
     extends RecordFilterController<T> {
   final _counted = ValueNotifier(0);
 
   final List<S> statuses;
+  final S? _allStatus;
   final List<RecordField<T>> fields;
   final String Function(S status) labelOf;
   final bool Function(S status, T item) _statusHolds;
@@ -57,6 +59,7 @@ class ConditionFilterController<T extends Object, S extends Enum>
   ConditionFilterController({
     required super.facets,
     required this.statuses,
+    S? allStatus,
     required this.fields,
     required this.labelOf,
     required bool Function(S status, T item) statusHolds,
@@ -65,10 +68,13 @@ class ConditionFilterController<T extends Object, S extends Enum>
     required String Function() conditionTip,
     RecordField<T>? Function(RecordFacetKind kind)? fieldOf,
     Iterable<String> Function(RecordField<T> field, T item)? suggestedValuesOf,
-  }) : _statusHolds = statusHolds,
+  }) : _allStatus = allStatus,
+       _statusHolds = statusHolds,
        _conditionTip = conditionTip,
        _fieldOf = fieldOf,
        _suggestedValuesOf = suggestedValuesOf;
+
+  S get _unfilteredStatus => _allStatus ?? statuses.first;
 
   bool statusHolds(S status, T item) => _statusHolds(status, item);
 
@@ -92,7 +98,7 @@ class ConditionFilterController<T extends Object, S extends Enum>
   }
 
   @override
-  bool get isFiltering => narrowsPastStatus || _status != statuses.first;
+  bool get isFiltering => narrowsPastStatus || _status != _unfilteredStatus;
 
   /// A status alone gets the list's own empty state rather than a search's.
   bool get narrowsPastStatus => super.isFiltering || _conditions.isNotEmpty;
@@ -185,7 +191,7 @@ class ConditionFilterController<T extends Object, S extends Enum>
   bool Function(T item)? get shows {
     final matches = _matcherOf(_conditions, filters);
     final status = _status;
-    if (status == statuses.first && matches == null) {
+    if (status == _unfilteredStatus && matches == null) {
       return null;
     }
     return (item) => statusHolds(status, item) && (matches?.call(item) ?? true);
@@ -302,6 +308,7 @@ typedef ConnectionFilterController =
 ConnectionFilterController connectionFilters() => ConditionFilterController(
   facets: trackerInfoFacets,
   statuses: ConnectionStatus.values,
+  allStatus: ConnectionStatus.all,
   fields: ConnectionField.values,
   labelOf: (status) => status.label,
   statusHolds: (status, item) => status.holds(item),

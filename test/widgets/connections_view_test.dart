@@ -49,6 +49,7 @@ void main() {
     WidgetTester tester, {
     required Future<List<TrackerInfo>> Function() connectionsReader,
     bool isPageActive = true,
+    ConnectionStatus status = ConnectionStatus.active,
   }) async {
     tester.view.physicalSize = const Size(600, 800);
     tester.view.devicePixelRatio = 1;
@@ -63,7 +64,10 @@ void main() {
         child: _TestApp(
           child: PageActivityScope(
             isActive: isPageActive,
-            child: RequestsView(connectionsReader: connectionsReader),
+            child: RequestsView(
+              status: status,
+              connectionsReader: connectionsReader,
+            ),
           ),
         ),
       ),
@@ -119,6 +123,7 @@ void main() {
 
       await pumpConnections(
         tester,
+        status: ConnectionStatus.all,
         connectionsReader: () async {
           readCount++;
           return connections;

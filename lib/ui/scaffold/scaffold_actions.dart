@@ -113,6 +113,12 @@ class _OverflowMenuButton extends StatelessWidget {
 
   final List<PopupMenuItem> items;
 
+  int? _maxVisibleItems() {
+    final sections = items.where((item) => item.section != null).length;
+    final needed = items.length + sections;
+    return needed > 7 ? needed : null;
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopupAnchor(
@@ -121,7 +127,8 @@ class _OverflowMenuButton extends StatelessWidget {
         onPressed: open,
         icon: const BarItemGlyph(child: GlyphIcon(Glyphs.more)),
       ),
-      popupBuilder: (_) => PopupMenu(items: items),
+      popupBuilder: (_) =>
+          PopupMenu(items: items, maxVisibleItems: _maxVisibleItems()),
     );
   }
 }

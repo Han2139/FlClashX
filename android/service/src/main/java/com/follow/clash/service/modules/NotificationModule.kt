@@ -32,6 +32,7 @@ import kotlinx.coroutines.launch
 
 private data class ExtendedNotificationParams(
     val title: String,
+    val nodeName: String,
     val stopText: String,
     val showStopAction: Boolean,
     val contentText: String,
@@ -46,6 +47,7 @@ internal class NotificationModule(
     private val NotificationParams.extended: ExtendedNotificationParams
         get() = ExtendedNotificationParams(
             title,
+            nodeName,
             stopText,
             showStopAction,
             speedTexts.read(onlyStatisticsProxy),
@@ -112,10 +114,22 @@ internal class NotificationModule(
     private val stopIntent by lazy { QuickAction.STOP.quickIntent.toPendingIntent }
 
     private fun update(params: ExtendedNotificationParams) {
+        val profileTitle = params.title.ifBlank { "FlClash" }
+        val node = params.nodeName.trim()
+        val displayTitle = if (node.isNotEmpty()) "$profileTitle · $node" else profileTitle
         service.startForeground(
             with(notificationBuilder) {
-                setContentTitle(params.title)
+                setContentTitle(displayTitle)
                 setContentText(params.contentText)
+                setStyle(
+                    if (node.isNotEmpty()) {
+                        NotificationCompat.BigTextStyle()
+                            .setBigContentTitle(profileTitle)
+                            .bigText("$node\n${params.contentText}")
+                    } else {
+                        null
+                    },
+                )
                 clearActions()
                 if (params.showStopAction) {
                     addAction(0, params.stopText, stopIntent)

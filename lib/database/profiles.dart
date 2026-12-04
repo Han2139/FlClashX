@@ -46,8 +46,33 @@ class Profiles extends Table {
   TextColumn get overrides =>
       text().map(const ProfileOverridesConverter()).nullable()();
 
+  TextColumn get bundle =>
+      text().map(const ProfileBundleConverter()).nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
+}
+
+class ProfileBundleConverter extends TypeConverter<ProfileBundle?, String?> {
+  const ProfileBundleConverter();
+
+  @override
+  ProfileBundle? fromSql(String? fromDb) {
+    if (fromDb == null) return null;
+    return decodeOrRestoreDefault(
+      'profile bundle',
+      () => ProfileBundle.fromJson(
+        Map<String, Object?>.from(json.decode(fromDb) as Map),
+      ),
+      () => null,
+    );
+  }
+
+  @override
+  String? toSql(ProfileBundle? value) {
+    if (value == null) return null;
+    return json.encode(value.toJson());
+  }
 }
 
 class ProfileOverridesConverter
@@ -184,6 +209,7 @@ extension RawProfilExt on RawProfile {
       exitTargets: exitTargets ?? const {},
       order: order,
       overrides: overrides ?? const ProfileOverrides(),
+      bundle: bundle,
     );
   }
 }
@@ -208,6 +234,7 @@ extension ProfilesCompanionExt on Profile {
       exitTargets: Value(exitTargets),
       order: Value(order ?? this.order),
       overrides: Value(overrides),
+      bundle: Value(bundle),
     );
   }
 }

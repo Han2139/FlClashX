@@ -25,7 +25,99 @@
   "serviceComingSoon": "Coming soon",
   "servicePending": "Not checked",
   "serviceManage": "Manage services",
+  "serviceStatusCount": "Card display count",
   "serviceCheckAll": "Check all",
+  "speedTest": "Speed test",
+  "speedTestStart": "Start test",
+  "speedTestReady": "Ready to test",
+  "speedTestConnecting": "Connecting",
+  "speedTestLatency": "Latency",
+  "speedTestJitter": "Jitter",
+  "speedTestLoadedLatency": "Loaded latency",
+  "speedTestDone": "Completed",
+  "speedTestProvider": "Provider",
+  "speedTestProtocol": "Protocol",
+  "speedTestDuration": "Duration",
+  "speedTestMultiThread": "Multi-thread",
+  "speedTestMultiThreadDesc": "Use 8 concurrent streams to saturate bandwidth",
+  "speedTestSystemDns": "Use system DNS",
+  "speedTestServer": "Test server",
+  "speedTestAutoServer": "Auto select fastest",
+  "speedTestLoadServers": "Fetch nearby servers",
+  "speedTestHistory": "History",
+  "speedTestRouteTarget": "Route target",
+  "speedTestFollowRules": "Follow rules",
+  "speedTestDirectCoreStopped": "Direct (core stopped)",
+  "speedTestOutboundChain": "Outbound chain",
+  "speedTestErrorRejected": "Request rejected by server",
+  "speedTestErrorBlocked": "Test server unreachable or blocked",
+  "speedTestErrorUnavailable": "Test service unavailable",
+  "speedTestErrorCancelled": "Test cancelled",
+  "mergeProfile": "Merge profiles",
+  "merged": "Merged",
+  "mergedSubscriptionName": "Merged profile {index}",
+  "@mergedSubscriptionName": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      }
+    }
+  },
+  "bundleLastMerged": "Last merged",
+  "bundleReportDesc": "{proxies} proxies · {duplicates} deduplicated · {groups} groups",
+  "@bundleReportDesc": {
+    "placeholders": {
+      "proxies": {
+        "type": "int"
+      },
+      "duplicates": {
+        "type": "int"
+      },
+      "groups": {
+        "type": "int"
+      }
+    }
+  },
+  "bundleSubtitle": "Merged · {members} profiles · {proxies} proxies",
+  "@bundleSubtitle": {
+    "placeholders": {
+      "members": {
+        "type": "int"
+      },
+      "proxies": {
+        "type": "int"
+      }
+    }
+  },
+  "bundleMembers": "Selected profiles",
+  "addBundleMember": "Add profiles",
+  "bundleAddUrl": "Import from link",
+  "bundleAddUrlDesc": "Download a new subscription and add it to this merge",
+  "bundlePendingImport": "Pending import on save",
+  "bundleDedupTip": "Drag to set priority. Duplicate nodes keep the earlier member.",
+  "bundleNoMembers": "Select at least one profile to merge",
+  "bundleMemberLimit": "Up to {count} profiles can be merged",
+  "@bundleMemberLimit": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "bundleCollapse": "Hide merged members",
+  "bundleCollapseDesc": "Collapse member profiles inside the profiles list",
+  "bundleNodesOnly": "Merge nodes only",
+  "bundleNodesOnlyDesc": "Discard member proxy groups and rules; ideal with override scripts",
+  "nodePrefix": "Node prefix",
+  "noNodePrefix": "No node prefix",
+  "nodePrefixValue": "Prefix: {prefix}",
+  "@nodePrefixValue": {
+    "placeholders": {
+      "prefix": {
+        "type": "String"
+      }
+    }
+  },
   "upload": "Upload",
   "download": "Download",
   "usedTraffic": "Used traffic",
@@ -1421,5 +1513,60 @@
       }
     }
   },
-  "httpConditionTip": "Conditions on one field match any of them, on different fields all."
+  "httpConditionTip": "Conditions on one field match any of them, on different fields all.",
+  "bundleUsageStyle": "Usage display",
+  "bundleUsageStyleRing": "Rings",
+  "bundleUsageStyleBar": "Progress bars",
+  "bundleUsageStyleConcentric": "Concentric rings",
+  "bundleExpandMembers": "Expand members",
+  "bundleCollapseMembers": "Collapse members",
+  "serviceAddCustom": "Add custom service",
+  "serviceEditCustom": "Edit custom service",
+  "serviceCustomGuide": "Enter an HTTP or HTTPS URL (for example https://x.com or https://www.apple.com). The core sends a GET request through the active proxy rules: 2xx shows available with latency, 401/403/429 shows restricted, and timeouts or network errors show unavailable. Drag rows in Manage Services to pin custom sites to the dashboard card.",
+  "serviceCustomName": "Name",
+  "serviceCustomNameHint": "Optional; defaults to host",
+  "serviceCustomUrl": "Test URL",
+  "serviceCustomUrlHint": "https://example.com",
+  "serviceCustomUrlInvalid": "Enter a valid http:// or https:// URL",
+  "hideProxy": "Hide proxy",
+  "hiddenProxies": "Hidden proxies",
+  "unhideProxy": "Unhide proxy",
+  "restoreAllHiddenProxies": "Restore all",
+  "proxyHiddenTip": "Hidden {name}",
+  "@proxyHiddenTip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "jumpToSubscription": "Jump to subscription",
+  "startupWindow": "Startup window",
+  "startupWindowSize": "Window size",
+  "startupWindowSizeRemember": "Remember last size",
+  "startupWindowSizeDefault": "Default (1280 × 880)",
+  "startupWindowSizeCompact": "Compact (1024 × 720)",
+  "startupWindowSizeLarge": "Large (1440 × 960)",
+  "startupWindowSizeCustom": "Custom",
+  "startupWindowSizeMaximized": "Maximized",
+  "startupWindowCustomSize": "Custom size",
+  "startupWindowWidth": "Width",
+  "startupWindowHeight": "Height",
+  "startupWindowSizeRangeTip": "{label} must be between {min} and {max}",
+  "@startupWindowSizeRangeTip": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "startupWindowUseCurrentSize": "Use current window size",
+  "rememberWindowPosition": "Remember last position",
+  "rememberWindowMaximized": "Remember maximized state"
 }

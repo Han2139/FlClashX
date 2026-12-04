@@ -4,10 +4,13 @@ import (
 	"sync"
 	"time"
 
+	"core/toolbox"
+
 	"github.com/metacubex/mihomo/adapter"
 	mihomoHttp "github.com/metacubex/mihomo/component/http"
 	"github.com/metacubex/mihomo/component/proxydialer"
 	"github.com/metacubex/mihomo/component/updater"
+	"github.com/metacubex/mihomo/config"
 	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/dns"
 	"github.com/metacubex/mihomo/hub/executor"
@@ -16,12 +19,26 @@ import (
 )
 
 func init() {
+	toolbox.Setup(toolbox.Host{
+		Notify: func(kind string, data any) {
+			if kind == toolbox.MessageSpeedTest {
+				sendMessage(SpeedTestMessage, data)
+			}
+		},
+		State: func() (bool, *config.Config, *config.RawConfig) {
+			configMu.Lock()
+			cfg := currentConfig
+			configMu.Unlock()
+			return isRunning.Load(), cfg, nil
+		},
+	})
 	mihomoHttp.TLSConfigHook = relaxCertVerify
 	adapter.UrlTestHook = func(url string, name string, delay uint16, timedOut bool) {
 		sendMessage(DelayMessage, &Delay{Url: url, Name: name, Value: delayValue(delay, timedOut)})
 	}
 	statistic.DefaultRequestNotify = func(c statistic.Tracker) {
 		notifyProbeRoute(c)
+		toolbox.ObserveSpeedTestTracker(c.Info())
 		if hasEventListener() {
 			sendMessage(RequestMessage, newRequestInfo(c))
 			watchRequestTraffic(c)

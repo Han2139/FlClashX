@@ -25,7 +25,7 @@ double getItemHeight(ProxyCardType proxyCardType) {
       4;
   return switch (proxyCardType) {
     ProxyCardType.loose =>
-      baseHeight + measure.textHeight(AppTextStyle.footnote) + 6,
+      baseHeight + measure.textHeight(AppTextStyle.subheadline),
     ProxyCardType.standard => baseHeight,
     ProxyCardType.compact =>
       baseHeight - measure.textHeight(AppTextStyle.subheadline),
@@ -54,17 +54,44 @@ class GroupOffsets {
   }
 }
 
+String bundleMemberPrefixToken(BundleMember member, Profile? target) {
+  final raw =
+      member.prefix ?? (target != null ? bundlePrefixOf(target.realLabel) : '');
+  final sanitized = raw
+      .replaceAll(RegExp(r'[\r\n\t]+'), ' ')
+      .replaceAll(',', '，')
+      .trim();
+  if (sanitized.isEmpty) {
+    return '';
+  }
+  return '[ $sanitized ] - ';
+}
+
+double? proxyRowOffsetWhere({
+  required List<Proxy> proxies,
+  required bool Function(Proxy proxy) predicate,
+  required int columns,
+  required double rowExtent,
+}) {
+  final index = proxies.indexWhere(predicate);
+  if (index < 0) {
+    return null;
+  }
+  return (index ~/ columns) * rowExtent;
+}
+
 double? selectedRowOffset({
   required List<Proxy> proxies,
   required String? selectedProxyName,
   required int columns,
   required double rowExtent,
 }) {
-  final index = proxies.indexWhere((proxy) => proxy.name == selectedProxyName);
-  if (index < 0) {
-    return null;
-  }
-  return (index ~/ columns) * rowExtent;
+  return proxyRowOffsetWhere(
+    proxies: proxies,
+    predicate: (proxy) => proxy.name == selectedProxyName,
+    columns: columns,
+    rowExtent: rowExtent,
+  );
 }
 
 /// Finds a card keyed `ValueKey(proxy.name)` in [proxies] once a refresh

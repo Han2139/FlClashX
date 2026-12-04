@@ -66,7 +66,10 @@ void openDashboardFeed(BuildContext context, DashboardFeed feed) {
           scrollController: controller,
           status: ConnectionStatus.active,
         ),
-        DashboardFeed.requests => RequestsView(scrollController: controller),
+        DashboardFeed.requests => RequestsView(
+          scrollController: controller,
+          status: ConnectionStatus.all,
+        ),
         DashboardFeed.dns => RequestsView(
           scrollController: controller,
           segment: RequestsSegment.dns,

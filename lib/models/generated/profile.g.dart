@@ -22,6 +22,67 @@ Map<String, dynamic> _$SubscriptionInfoToJson(_SubscriptionInfo instance) =>
       'expire': instance.expire,
     };
 
+_BundleMember _$BundleMemberFromJson(Map<String, dynamic> json) =>
+    _BundleMember(
+      id: (json['id'] as num).toInt(),
+      prefix: json['prefix'] as String?,
+    );
+
+Map<String, dynamic> _$BundleMemberToJson(_BundleMember instance) =>
+    <String, dynamic>{'id': instance.id, 'prefix': instance.prefix};
+
+_BundleReport _$BundleReportFromJson(Map<String, dynamic> json) =>
+    _BundleReport(
+      proxies: (json['proxies'] as num?)?.toInt() ?? 0,
+      duplicates: (json['duplicates'] as num?)?.toInt() ?? 0,
+      groups: (json['groups'] as num?)?.toInt() ?? 0,
+    );
+
+Map<String, dynamic> _$BundleReportToJson(_BundleReport instance) =>
+    <String, dynamic>{
+      'proxies': instance.proxies,
+      'duplicates': instance.duplicates,
+      'groups': instance.groups,
+    };
+
+_ProfileBundle _$ProfileBundleFromJson(Map<String, dynamic> json) =>
+    _ProfileBundle(
+      members:
+          (json['members'] as List<dynamic>?)
+              ?.map((e) => BundleMember.fromJson(e as Map<String, dynamic>))
+              .toList() ??
+          const [],
+      report: json['report'] == null
+          ? const BundleReport()
+          : BundleReport.fromJson(json['report'] as Map<String, dynamic>),
+      failures:
+          (json['failures'] as Map<String, dynamic>?)?.map(
+            (k, e) => MapEntry(k, e as String),
+          ) ??
+          const {},
+      collapsed: json['collapsed'] as bool? ?? true,
+      nodesOnly: json['nodesOnly'] as bool? ?? false,
+      usageStyle:
+          $enumDecodeNullable(_$ProfileUsageStyleEnumMap, json['usageStyle']) ??
+          ProfileUsageStyle.ring,
+    );
+
+Map<String, dynamic> _$ProfileBundleToJson(_ProfileBundle instance) =>
+    <String, dynamic>{
+      'members': instance.members,
+      'report': instance.report,
+      'failures': instance.failures,
+      'collapsed': instance.collapsed,
+      'nodesOnly': instance.nodesOnly,
+      'usageStyle': _$ProfileUsageStyleEnumMap[instance.usageStyle]!,
+    };
+
+const _$ProfileUsageStyleEnumMap = {
+  ProfileUsageStyle.ring: 'ring',
+  ProfileUsageStyle.bar: 'bar',
+  ProfileUsageStyle.concentric: 'concentric',
+};
+
 _Profile _$ProfileFromJson(Map<String, dynamic> json) => _Profile(
   id: (json['id'] as num).toInt(),
   type:
@@ -63,6 +124,9 @@ _Profile _$ProfileFromJson(Map<String, dynamic> json) => _Profile(
       : ProfileOverrides.safeFromJson(
           json['overrides'] as Map<String, Object?>,
         ),
+  bundle: json['bundle'] == null
+      ? null
+      : ProfileBundle.fromJson(json['bundle'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$ProfileToJson(_Profile instance) => <String, dynamic>{
@@ -82,10 +146,12 @@ Map<String, dynamic> _$ProfileToJson(_Profile instance) => <String, dynamic>{
   'exitTargets': instance.exitTargets,
   'order': instance.order,
   'overrides': instance.overrides,
+  'bundle': instance.bundle,
 };
 
 const _$ProfileTypeEnumMap = {
   ProfileType.file: 'file',
   ProfileType.url: 'url',
   ProfileType.custom: 'custom',
+  ProfileType.bundle: 'bundle',
 };

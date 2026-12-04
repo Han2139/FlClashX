@@ -87,7 +87,161 @@ class AppLocalizationsZh extends AppLocalizations {
   String get serviceManage => '管理服务';
 
   @override
+  String get serviceStatusCount => '卡片显示数量';
+
+  @override
   String get serviceCheckAll => '全部检测';
+
+  @override
+  String get speedTest => '带宽测速';
+
+  @override
+  String get speedTestStart => '开始测速';
+
+  @override
+  String get speedTestReady => '准备就绪';
+
+  @override
+  String get speedTestConnecting => '正在连接';
+
+  @override
+  String get speedTestLatency => '空载延迟';
+
+  @override
+  String get speedTestJitter => '抖动';
+
+  @override
+  String get speedTestLoadedLatency => '负载延迟';
+
+  @override
+  String get speedTestDone => '测速完成';
+
+  @override
+  String get speedTestProvider => '测速源';
+
+  @override
+  String get speedTestProtocol => '传输协议';
+
+  @override
+  String get speedTestDuration => '单向时长';
+
+  @override
+  String get speedTestMultiThread => '多线程测速';
+
+  @override
+  String get speedTestMultiThreadDesc => '使用 8 路并发连接以充分测试带宽';
+
+  @override
+  String get speedTestSystemDns => '使用系统 DNS';
+
+  @override
+  String get speedTestServer => '测速节点';
+
+  @override
+  String get speedTestAutoServer => '自动选择最快节点';
+
+  @override
+  String get speedTestLoadServers => '获取附近测速节点';
+
+  @override
+  String get speedTestHistory => '测速记录';
+
+  @override
+  String get speedTestRouteTarget => '测速路线';
+
+  @override
+  String get speedTestFollowRules => '按当前规则路由';
+
+  @override
+  String get speedTestDirectCoreStopped => '直连（核心未运行）';
+
+  @override
+  String get speedTestOutboundChain => '出站链路';
+
+  @override
+  String get speedTestErrorRejected => '测速服务器拒绝请求';
+
+  @override
+  String get speedTestErrorBlocked => '测速服务器不可达或被拦截';
+
+  @override
+  String get speedTestErrorUnavailable => '测速服务暂不可用';
+
+  @override
+  String get speedTestErrorCancelled => '已取消测速';
+
+  @override
+  String get mergeProfile => '合并订阅';
+
+  @override
+  String get merged => '已合并';
+
+  @override
+  String mergedSubscriptionName(int index) {
+    return '合并订阅 $index';
+  }
+
+  @override
+  String get bundleLastMerged => '上次合并结果';
+
+  @override
+  String bundleReportDesc(int proxies, int duplicates, int groups) {
+    return '$proxies 个节点 · 去重 $duplicates 个 · $groups 个策略组';
+  }
+
+  @override
+  String bundleSubtitle(int members, int proxies) {
+    return '合并 · $members 个订阅 · $proxies 节点';
+  }
+
+  @override
+  String get bundleMembers => '已选订阅（可拖拽排序）';
+
+  @override
+  String get addBundleMember => '添加成员订阅';
+
+  @override
+  String get bundleAddUrl => '从链接导入';
+
+  @override
+  String get bundleAddUrlDesc => '粘贴新订阅链接，保存时自动下载并加入合并';
+
+  @override
+  String get bundlePendingImport => '保存时自动导入';
+
+  @override
+  String get bundleDedupTip => '靠前的订阅优先级更高，重复节点将自动去重保留靠前者。';
+
+  @override
+  String get bundleNoMembers => '请至少选择一个成员订阅';
+
+  @override
+  String bundleMemberLimit(int count) {
+    return '最多支持合并 $count 个订阅';
+  }
+
+  @override
+  String get bundleCollapse => '折叠成员订阅';
+
+  @override
+  String get bundleCollapseDesc => '在配置列表中隐藏已归入该合并订阅的成员卡片';
+
+  @override
+  String get bundleNodesOnly => '仅合并节点';
+
+  @override
+  String get bundleNodesOnlyDesc => '不保留成员策略组与规则，自动生成默认选择组（适合搭配覆写脚本）';
+
+  @override
+  String get nodePrefix => '节点前缀';
+
+  @override
+  String get noNodePrefix => '无节点前缀';
+
+  @override
+  String nodePrefixValue(String prefix) {
+    return '节点前缀：$prefix';
+  }
 
   @override
   String get upload => '上传';
@@ -4036,4 +4190,114 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get httpConditionTip => '同一字段的条件满足其一即可，不同字段的都要满足。';
+
+  @override
+  String get bundleUsageStyle => '用量展示样式';
+
+  @override
+  String get bundleUsageStyleRing => '环形图';
+
+  @override
+  String get bundleUsageStyleBar => '进度条';
+
+  @override
+  String get bundleUsageStyleConcentric => '同心环';
+
+  @override
+  String get bundleExpandMembers => '展开成员订阅';
+
+  @override
+  String get bundleCollapseMembers => '收起成员订阅';
+
+  @override
+  String get serviceAddCustom => '添加自定义服务';
+
+  @override
+  String get serviceEditCustom => '编辑自定义服务';
+
+  @override
+  String get serviceCustomGuide =>
+      '填写要测试的 HTTP/HTTPS 网址（如 https://x.com 或 https://www.apple.com）。核心会按当前代理分流规则发起 GET 请求：返回 2xx 显示绿色与延迟，401/403/429 显示受限，超时或无法连通显示异常。添加后可长按拖动到顶部，即可直接显示在仪表盘卡片中。';
+
+  @override
+  String get serviceCustomName => '服务名称';
+
+  @override
+  String get serviceCustomNameHint => '可选，留空自动使用域名';
+
+  @override
+  String get serviceCustomUrl => '测试网址';
+
+  @override
+  String get serviceCustomUrlHint => 'https://example.com';
+
+  @override
+  String get serviceCustomUrlInvalid => '请输入有效的 http:// 或 https:// 网址';
+
+  @override
+  String get hideProxy => '隐藏节点';
+
+  @override
+  String get hiddenProxies => '已隐藏节点';
+
+  @override
+  String get unhideProxy => '恢复显示';
+
+  @override
+  String get restoreAllHiddenProxies => '全部恢复';
+
+  @override
+  String proxyHiddenTip(String name) {
+    return '已隐藏 $name';
+  }
+
+  @override
+  String get jumpToSubscription => '跳转订阅';
+
+  @override
+  String get startupWindow => '启动窗口';
+
+  @override
+  String get startupWindowSize => '启动窗口大小';
+
+  @override
+  String get startupWindowSizeRemember => '记住上次大小';
+
+  @override
+  String get startupWindowSizeDefault => '默认 (1280 × 880)';
+
+  @override
+  String get startupWindowSizeCompact => '紧凑 (1024 × 720)';
+
+  @override
+  String get startupWindowSizeLarge => '宽屏 (1440 × 960)';
+
+  @override
+  String get startupWindowSizeCustom => '自定义';
+
+  @override
+  String get startupWindowSizeMaximized => '最大化';
+
+  @override
+  String get startupWindowCustomSize => '自定义尺寸';
+
+  @override
+  String get startupWindowWidth => '宽度';
+
+  @override
+  String get startupWindowHeight => '高度';
+
+  @override
+  String startupWindowSizeRangeTip(String label, int min, int max) {
+    return '$label须在 $min 到 $max 之间';
+  }
+
+  @override
+  String get startupWindowUseCurrentSize => '使用当前窗口大小';
+
+  @override
+  String get rememberWindowPosition => '记忆上次位置';
+
+  @override
+  String get rememberWindowMaximized => '记忆最大化状态';
 }

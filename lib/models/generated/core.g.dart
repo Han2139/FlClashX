@@ -738,6 +738,7 @@ const _$CoreEventTypeEnumMap = {
   CoreEventType.geoUpdate: 'geoUpdate',
   CoreEventType.routeChanged: 'routeChanged',
   CoreEventType.dialerLoop: 'dialerLoop',
+  CoreEventType.speedTest: 'speedTest',
 };
 
 _TestDelayParams _$TestDelayParamsFromJson(Map<String, dynamic> json) =>
@@ -820,11 +821,31 @@ Map<String, dynamic> _$OutboundIpResultToJson(_OutboundIpResult instance) =>
       'node-hits': instance.nodeHits,
     };
 
+_CustomServiceCheckTarget _$CustomServiceCheckTargetFromJson(
+  Map<String, dynamic> json,
+) => _CustomServiceCheckTarget(
+  name: json['name'] as String,
+  url: json['url'] as String,
+);
+
+Map<String, dynamic> _$CustomServiceCheckTargetToJson(
+  _CustomServiceCheckTarget instance,
+) => <String, dynamic>{'name': instance.name, 'url': instance.url};
+
 _ServiceCheckParams _$ServiceCheckParamsFromJson(Map<String, dynamic> json) =>
     _ServiceCheckParams(
       proxyName: json['proxy-name'] as String? ?? '',
       names:
           (json['names'] as List<dynamic>?)?.map((e) => e as String).toList() ??
+          const [],
+      custom:
+          (json['custom'] as List<dynamic>?)
+              ?.map(
+                (e) => CustomServiceCheckTarget.fromJson(
+                  e as Map<String, dynamic>,
+                ),
+              )
+              .toList() ??
           const [],
       timeout: (json['timeout'] as num).toInt(),
     );
@@ -833,6 +854,7 @@ Map<String, dynamic> _$ServiceCheckParamsToJson(_ServiceCheckParams instance) =>
     <String, dynamic>{
       'proxy-name': instance.proxyName,
       'names': instance.names,
+      'custom': instance.custom,
       'timeout': instance.timeout,
     };
 

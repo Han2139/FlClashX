@@ -33,7 +33,7 @@ class RequestsView extends ConsumerStatefulWidget {
     super.key,
     this.scrollController,
     this.segment = RequestsSegment.connections,
-    this.status = ConnectionStatus.all,
+    this.status = ConnectionStatus.active,
     @visibleForTesting this.connectionsReader,
     @visibleForTesting this.httpQuery,
   });
@@ -96,10 +96,11 @@ class _RequestsViewState extends ConsumerState<RequestsView>
       ..addListener(_dropGone);
     _dnsFeed.addListener(_offerDns);
     _httpFeed.addListener(_offerHttp);
-    _follow();
     _filters
       ..status = widget.status
       ..addListener(_showWhere);
+    _showWhere();
+    _follow();
     if (_segment == RequestsSegment.http &&
         !_showsHttp(ref.read(patchClashConfigProvider))) {
       _segment = RequestsSegment.connections;

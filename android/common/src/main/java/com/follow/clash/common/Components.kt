@@ -4,6 +4,7 @@ import android.content.ComponentName
 
 object Components {
     const val PACKAGE_NAME = "com.follow.clash"
+    const val CHANNEL_PREFIX = "com.follow.clashx"
 
     val mainActivity =
         ComponentName(GlobalState.packageName, "${PACKAGE_NAME}.MainActivity")

@@ -9,6 +9,7 @@ data class SharedState(
     val localNetworkTip: String =
         "Local network permission denied: using the gvisor stack, LAN is unreachable.",
     val currentProfileName: String = "FlClash",
+    val currentNodeName: String = "",
     val stopText: String = "Stop",
     val onlyStatisticsProxy: Boolean = false,
     val showStopAction: Boolean = true,

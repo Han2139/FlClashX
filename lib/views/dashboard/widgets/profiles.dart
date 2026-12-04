@@ -19,8 +19,7 @@ import 'package:prism_ui/prism_ui.dart';
 
 typedef _Usage = ({int used, int total, double share});
 
-_Usage? _usageOf(Profile? profile) {
-  final info = profile?.subscriptionInfo;
+_Usage? _usageOf(SubscriptionInfo? info) {
   if (info == null || info.total <= 0) {
     return null;
   }
@@ -32,8 +31,8 @@ _Usage? _usageOf(Profile? profile) {
   );
 }
 
-DateTime? _expiryOf(Profile? profile) {
-  final expire = profile?.subscriptionInfo?.expire ?? 0;
+DateTime? _expiryOf(SubscriptionInfo? info) {
+  final expire = info?.expire ?? 0;
   return expire > 0 ? DateTime.fromMillisecondsSinceEpoch(expire * 1000) : null;
 }
 
@@ -62,6 +61,7 @@ String _sourceOf(BuildContext context, ProfileType type) => switch (type) {
   ProfileType.url => context.appLocalizations.remote,
   ProfileType.file => context.appLocalizations.local,
   ProfileType.custom => context.appLocalizations.custom,
+  ProfileType.bundle => context.appLocalizations.merged,
 };
 
 class ProfilesCard extends ConsumerWidget {
@@ -79,8 +79,15 @@ class ProfilesCard extends ConsumerWidget {
     final switchable = ref.watch(
       profilesProvider.select((profiles) => profiles.length > 1),
     );
-    final usage = _usageOf(profile);
-    final expiry = _expiryOf(profile);
+    final effectiveInfo = profile?.type == ProfileType.bundle
+        ? ref.watch(
+            profilesProvider.select(
+              (profiles) => profiles.bundleAggregatedInfo(profile!),
+            ),
+          )
+        : profile?.subscriptionInfo;
+    final usage = _usageOf(effectiveInfo);
+    final expiry = _expiryOf(effectiveInfo);
     final updatedAt = profile?.lastUpdateDate;
     final label = DashboardText.label(context);
     final figure = mobile
@@ -108,7 +115,10 @@ class ProfilesCard extends ConsumerWidget {
       (final text?, null) => Text(text, maxLines: 1, style: label),
       _ => null,
     };
-    final sync = profile != null && profile.type == ProfileType.url
+    final sync =
+        profile != null &&
+            (profile.type == ProfileType.url ||
+                profile.type == ProfileType.bundle)
         ? _SyncButton(profile: profile)
         : null;
     final nameRow = Row(

@@ -19,10 +19,10 @@ use tokio::signal::unix::{signal, SignalKind};
 use tokio::time::Sleep;
 use tokio_stream::Stream;
 
-const SERVICE_NAME: &str = "flclash-helper";
-const UNIT_PATH: &str = "/etc/systemd/system/flclash-helper.service";
-const RUNTIME_DIR_NAME: &str = "flclash";
-const SOCKET_PATH: &str = "/run/flclash/helper.sock";
+const SERVICE_NAME: &str = "flclashx-helper";
+const UNIT_PATH: &str = "/etc/systemd/system/flclashx-helper.service";
+const RUNTIME_DIR_NAME: &str = "flclashx";
+const SOCKET_PATH: &str = "/run/flclashx/helper.sock";
 const OWNER_UID_ENV: &str = "FLCLASH_HELPER_OWNER_UID";
 const OWNER_GID_ENV: &str = "FLCLASH_HELPER_OWNER_GID";
 const SOCKET_MODE: u32 = 0o660;

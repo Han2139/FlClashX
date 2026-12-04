@@ -164,6 +164,12 @@ class _WindowContainerState extends ConsumerState<WindowManager>
   @override
   void onWindowMaximize() {
     _invalidateWindowGeometryCapture();
+    final current = ref.read(windowSettingProvider);
+    if (!current.maximized) {
+      ref.read(windowSettingProvider.notifier).value = current.copyWith(
+        maximized: true,
+      );
+    }
     super.onWindowMaximize();
     if (system.isWindows) {
       unawaited(desktopWindow.setRoundedCorners(false));
@@ -172,6 +178,12 @@ class _WindowContainerState extends ConsumerState<WindowManager>
 
   @override
   void onWindowUnmaximize() {
+    final current = ref.read(windowSettingProvider);
+    if (current.maximized) {
+      ref.read(windowSettingProvider.notifier).value = current.copyWith(
+        maximized: false,
+      );
+    }
     super.onWindowUnmaximize();
     if (system.isWindows) {
       unawaited(desktopWindow.setRoundedCorners(true));

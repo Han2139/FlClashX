@@ -555,10 +555,22 @@ abstract class OutboundIpResult with _$OutboundIpResult {
 }
 
 @freezed
+abstract class CustomServiceCheckTarget with _$CustomServiceCheckTarget {
+  const factory CustomServiceCheckTarget({
+    required String name,
+    required String url,
+  }) = _CustomServiceCheckTarget;
+
+  factory CustomServiceCheckTarget.fromJson(Map<String, Object?> json) =>
+      _$CustomServiceCheckTargetFromJson(json);
+}
+
+@freezed
 abstract class ServiceCheckParams with _$ServiceCheckParams {
   const factory ServiceCheckParams({
     @JsonKey(name: 'proxy-name') @Default('') String proxyName,
     @Default([]) List<String> names,
+    @Default([]) List<CustomServiceCheckTarget> custom,
     required int timeout,
   }) = _ServiceCheckParams;
 

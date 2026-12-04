@@ -82,6 +82,7 @@ void main() {
   Future<void> pumpConnections(
     WidgetTester tester, {
     double width = 1400,
+    ConnectionStatus status = ConnectionStatus.active,
   }) async {
     tester.view.physicalSize = Size(width, 1000);
     tester.view.devicePixelRatio = 1;
@@ -91,7 +92,7 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: const TestApp(child: RequestsView()),
+        child: TestApp(child: RequestsView(status: status)),
       ),
     );
     await tester.pump();
@@ -256,7 +257,7 @@ void main() {
     whenConnections<ConnectionPoll>(core, () async => connections);
     when(() => core.closeConnection(any())).thenAnswer((_) async {});
 
-    await pumpConnections(tester);
+    await pumpConnections(tester, status: ConnectionStatus.all);
     await pumpSettled(tester);
 
     expect(find.byType(TrackerInfoItem), findsNWidgets(2));

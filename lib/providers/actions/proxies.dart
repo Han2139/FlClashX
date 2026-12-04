@@ -345,8 +345,15 @@ class ProxiesAction extends _$ProxiesAction {
       final query = SearchQuery(
         matchSearch ? ref.read(queryProvider(QueryTag.proxies)) : '',
       );
+      final hidden = ref
+          .read(proxiesStyleSettingProvider)
+          .hiddenProxies
+          .toSet();
       await delayTest(
-        group.all.whereMatches(query, (proxy) => proxy.searchFields).toList(),
+        group.all
+            .where((proxy) => !hidden.contains(proxy.name))
+            .whereMatches(query, (proxy) => proxy.searchFields)
+            .toList(),
         group.testUrl,
       );
     } finally {

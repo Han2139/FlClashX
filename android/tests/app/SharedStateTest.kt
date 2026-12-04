@@ -81,6 +81,7 @@ class SharedStateTest {
         val defaults = SharedState()
 
         assertEquals("FlClash", defaults.currentProfileName)
+        assertEquals("", defaults.currentNodeName)
         assertEquals("Stop", defaults.stopText)
         assertEquals(false, defaults.onlyStatisticsProxy)
         assertEquals(true, defaults.showStopAction)
@@ -98,6 +99,7 @@ class SharedStateTest {
         assertNotNull(state)
         assertEquals("Starting VPN...", state.startTip)
         assertEquals("FlClash", state.currentProfileName)
+        assertEquals("", state.currentNodeName)
         assertNull(state.vpnOptions)
         assertNull(state.setupParams)
     }

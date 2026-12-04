@@ -1,8 +1,8 @@
 script_template: inno_setup.iss
-app_id: 728B3532-C74B-4870-9068-BE70FE12A3E6
-app_name: FlClash
+app_id: 9E4A71F5-8C3B-4D12-B6E4-3A91C0E5728F
+app_name: FlClashX
 publisher: chen08209
-publisher_url: https://github.com/chen08209/FlClash
-display_name: FlClash
-executable_name: FlClash.exe
+publisher_url: https://github.com/concord-net/FlClash
+display_name: FlClashX
+executable_name: FlClashX.exe
 setup_icon_file: windows\runner\resources\app_icon.ico

@@ -49,13 +49,51 @@ class ServiceStatus extends _$ServiceStatus
   }
 }
 
-/// How many of [enabledServiceTargets] the dashboard card has room for, which
+@Riverpod(keepAlive: true)
+class CustomServiceStatus extends _$CustomServiceStatus
+    with RoutedProbe<CustomServiceConfig, ServiceCheck> {
+  @override
+  RoutedProbeState<CustomServiceConfig, ServiceCheck> build() => buildProbe();
+
+  @override
+  bool get recheckFailures => true;
+
+  @override
+  bool isFailure(ServiceCheck value) =>
+      value.status == ServiceProbeStatus.timeout ||
+      value.status == ServiceProbeStatus.failed;
+
+  @override
+  Future<Map<CustomServiceConfig, ProbeAnswer<ServiceCheck>>> probe(
+    CustomServiceConfig target,
+    RouteState route,
+  ) async {
+    final checks = await checkCustomServices(
+      ref.read(coreHandlerProvider),
+      proxyName: route.proxied ? '' : directOutbound,
+      targets: [target],
+    );
+    final check = checks[target];
+    return {
+      if (check != null)
+        target: ProbeAnswer(
+          value: check,
+          coreEpoch: check.coreEpoch,
+          routeVersion: check.routeVersion,
+          hits: check.hits,
+          timedOut: check.status == ServiceProbeStatus.timeout,
+        ),
+    };
+  }
+}
+
+/// How many of [enabledServiceEntries] the dashboard card has room for, which
 /// its sheet marks as shown there.
 @Riverpod(keepAlive: true)
 class ShownServiceCount extends _$ShownServiceCount
     with AutoDisposeNotifierMixin {
   @override
-  int build() => 2;
+  int build() => 4;
 }
 
 @riverpod
@@ -77,4 +115,28 @@ List<ServiceTarget> enabledServiceTargets(Ref ref) {
       if (!disabled.value.contains(target.id)) target,
   ];
   return enabled.isEmpty ? targets : enabled;
+}
+
+@riverpod
+List<ServiceDescriptor> serviceEntries(Ref ref) {
+  final order = ref.watch(
+    appSettingProvider.select((state) => SelectValue(state.serviceOrder)),
+  );
+  final custom = ref.watch(
+    appSettingProvider.select((state) => SelectValue(state.customServices)),
+  );
+  return orderServiceDescriptors(order.value, custom.value);
+}
+
+@riverpod
+List<ServiceDescriptor> enabledServiceEntries(Ref ref) {
+  final entries = ref.watch(serviceEntriesProvider);
+  final disabled = ref.watch(
+    appSettingProvider.select((state) => SelectValue(state.disabledServices)),
+  );
+  final enabled = [
+    for (final entry in entries)
+      if (!disabled.value.contains(entry.id)) entry,
+  ];
+  return enabled.isEmpty ? entries : enabled;
 }

@@ -7,6 +7,7 @@ import 'package:fl_clash/providers/mitm.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/views/config/on_demand.dart';
 import 'package:fl_clash/views/config/override.dart';
+import 'package:fl_clash/views/config/startup_window.dart';
 import 'package:fl_clash/views/config/user_agents.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
@@ -246,6 +247,10 @@ class GeneralView extends ConsumerWidget {
           title: (l) => l.silentLaunch,
           select: (state) => state.silentLaunch,
           update: (state, value) => state.copyWith(silentLaunch: value),
+        ),
+        ListItem.open(
+          title: Text(appLocalizations.startupWindow),
+          widget: const StartupWindowView(),
         ),
       ],
       _appSettingToggle(

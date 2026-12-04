@@ -41,11 +41,17 @@ const (
 	serviceFailed            = "failed"
 )
 
-// An empty Names runs every check.
+type CustomServiceTarget struct {
+	Name string `json:"name"`
+	Url  string `json:"url"`
+}
+
+// An empty Names and empty Custom runs every built-in check.
 type ServiceCheckParams struct {
-	ProxyName string   `json:"proxy-name"`
-	Names     []string `json:"names"`
-	Timeout   int64    `json:"timeout"`
+	ProxyName string                `json:"proxy-name"`
+	Names     []string              `json:"names"`
+	Custom    []CustomServiceTarget `json:"custom,omitempty"`
+	Timeout   int64                 `json:"timeout"`
 }
 
 // runServiceCheck stamps Name; a blank Status means a rule has yet to judge it.
@@ -118,7 +124,7 @@ var serviceCheckers = []serviceChecker{
 }
 
 func handleServiceCheck(params *ServiceCheckParams) []ServiceCheckItem {
-	wanted := selectedCheckers(params.Names)
+	wanted := selectedCheckers(params.Names, params.Custom)
 	items := make([]ServiceCheckItem, len(wanted))
 	if len(wanted) == 0 {
 		return items
@@ -221,11 +227,11 @@ func hasBudget(ctx context.Context, timeout time.Duration) bool {
 	return !ok || time.Until(deadline) >= timeout
 }
 
-func selectedCheckers(names []string) []serviceChecker {
-	if len(names) == 0 {
+func selectedCheckers(names []string, custom []CustomServiceTarget) []serviceChecker {
+	if len(names) == 0 && len(custom) == 0 {
 		return serviceCheckers
 	}
-	wanted := make([]serviceChecker, 0, len(names))
+	wanted := make([]serviceChecker, 0, len(names)+len(custom))
 	for _, name := range names {
 		for _, checker := range serviceCheckers {
 			if checker.name == name {
@@ -233,6 +239,21 @@ func selectedCheckers(names []string) []serviceChecker {
 				break
 			}
 		}
+	}
+	for _, target := range custom {
+		name := strings.TrimSpace(target.Name)
+		rawUrl := strings.TrimSpace(target.Url)
+		if name == "" || rawUrl == "" {
+			continue
+		}
+		lower := strings.ToLower(rawUrl)
+		if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+			continue
+		}
+		wanted = append(wanted, serviceChecker{
+			name:  name,
+			check: checkReachable(rawUrl),
+		})
 	}
 	return wanted
 }

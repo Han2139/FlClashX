@@ -264,11 +264,299 @@ abstract class AppLocalizations {
   /// **'Manage services'**
   String get serviceManage;
 
+  /// No description provided for @serviceStatusCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Card display count'**
+  String get serviceStatusCount;
+
   /// No description provided for @serviceCheckAll.
   ///
   /// In en, this message translates to:
   /// **'Check all'**
   String get serviceCheckAll;
+
+  /// No description provided for @speedTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed test'**
+  String get speedTest;
+
+  /// No description provided for @speedTestStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start test'**
+  String get speedTestStart;
+
+  /// No description provided for @speedTestReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to test'**
+  String get speedTestReady;
+
+  /// No description provided for @speedTestConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting'**
+  String get speedTestConnecting;
+
+  /// No description provided for @speedTestLatency.
+  ///
+  /// In en, this message translates to:
+  /// **'Latency'**
+  String get speedTestLatency;
+
+  /// No description provided for @speedTestJitter.
+  ///
+  /// In en, this message translates to:
+  /// **'Jitter'**
+  String get speedTestJitter;
+
+  /// No description provided for @speedTestLoadedLatency.
+  ///
+  /// In en, this message translates to:
+  /// **'Loaded latency'**
+  String get speedTestLoadedLatency;
+
+  /// No description provided for @speedTestDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get speedTestDone;
+
+  /// No description provided for @speedTestProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider'**
+  String get speedTestProvider;
+
+  /// No description provided for @speedTestProtocol.
+  ///
+  /// In en, this message translates to:
+  /// **'Protocol'**
+  String get speedTestProtocol;
+
+  /// No description provided for @speedTestDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get speedTestDuration;
+
+  /// No description provided for @speedTestMultiThread.
+  ///
+  /// In en, this message translates to:
+  /// **'Multi-thread'**
+  String get speedTestMultiThread;
+
+  /// No description provided for @speedTestMultiThreadDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Use 8 concurrent streams to saturate bandwidth'**
+  String get speedTestMultiThreadDesc;
+
+  /// No description provided for @speedTestSystemDns.
+  ///
+  /// In en, this message translates to:
+  /// **'Use system DNS'**
+  String get speedTestSystemDns;
+
+  /// No description provided for @speedTestServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Test server'**
+  String get speedTestServer;
+
+  /// No description provided for @speedTestAutoServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto select fastest'**
+  String get speedTestAutoServer;
+
+  /// No description provided for @speedTestLoadServers.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch nearby servers'**
+  String get speedTestLoadServers;
+
+  /// No description provided for @speedTestHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get speedTestHistory;
+
+  /// No description provided for @speedTestRouteTarget.
+  ///
+  /// In en, this message translates to:
+  /// **'Route target'**
+  String get speedTestRouteTarget;
+
+  /// No description provided for @speedTestFollowRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow rules'**
+  String get speedTestFollowRules;
+
+  /// No description provided for @speedTestDirectCoreStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct (core stopped)'**
+  String get speedTestDirectCoreStopped;
+
+  /// No description provided for @speedTestOutboundChain.
+  ///
+  /// In en, this message translates to:
+  /// **'Outbound chain'**
+  String get speedTestOutboundChain;
+
+  /// No description provided for @speedTestErrorRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Request rejected by server'**
+  String get speedTestErrorRejected;
+
+  /// No description provided for @speedTestErrorBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Test server unreachable or blocked'**
+  String get speedTestErrorBlocked;
+
+  /// No description provided for @speedTestErrorUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Test service unavailable'**
+  String get speedTestErrorUnavailable;
+
+  /// No description provided for @speedTestErrorCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Test cancelled'**
+  String get speedTestErrorCancelled;
+
+  /// No description provided for @mergeProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge profiles'**
+  String get mergeProfile;
+
+  /// No description provided for @merged.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged'**
+  String get merged;
+
+  /// No description provided for @mergedSubscriptionName.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged profile {index}'**
+  String mergedSubscriptionName(int index);
+
+  /// No description provided for @bundleLastMerged.
+  ///
+  /// In en, this message translates to:
+  /// **'Last merged'**
+  String get bundleLastMerged;
+
+  /// No description provided for @bundleReportDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'{proxies} proxies · {duplicates} deduplicated · {groups} groups'**
+  String bundleReportDesc(int proxies, int duplicates, int groups);
+
+  /// No description provided for @bundleSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged · {members} profiles · {proxies} proxies'**
+  String bundleSubtitle(int members, int proxies);
+
+  /// No description provided for @bundleMembers.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected profiles'**
+  String get bundleMembers;
+
+  /// No description provided for @addBundleMember.
+  ///
+  /// In en, this message translates to:
+  /// **'Add profiles'**
+  String get addBundleMember;
+
+  /// No description provided for @bundleAddUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from link'**
+  String get bundleAddUrl;
+
+  /// No description provided for @bundleAddUrlDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Download a new subscription and add it to this merge'**
+  String get bundleAddUrlDesc;
+
+  /// No description provided for @bundlePendingImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending import on save'**
+  String get bundlePendingImport;
+
+  /// No description provided for @bundleDedupTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Drag to set priority. Duplicate nodes keep the earlier member.'**
+  String get bundleDedupTip;
+
+  /// No description provided for @bundleNoMembers.
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least one profile to merge'**
+  String get bundleNoMembers;
+
+  /// No description provided for @bundleMemberLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to {count} profiles can be merged'**
+  String bundleMemberLimit(int count);
+
+  /// No description provided for @bundleCollapse.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide merged members'**
+  String get bundleCollapse;
+
+  /// No description provided for @bundleCollapseDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse member profiles inside the profiles list'**
+  String get bundleCollapseDesc;
+
+  /// No description provided for @bundleNodesOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge nodes only'**
+  String get bundleNodesOnly;
+
+  /// No description provided for @bundleNodesOnlyDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard member proxy groups and rules; ideal with override scripts'**
+  String get bundleNodesOnlyDesc;
+
+  /// No description provided for @nodePrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'Node prefix'**
+  String get nodePrefix;
+
+  /// No description provided for @noNodePrefix.
+  ///
+  /// In en, this message translates to:
+  /// **'No node prefix'**
+  String get noNodePrefix;
+
+  /// No description provided for @nodePrefixValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefix: {prefix}'**
+  String nodePrefixValue(String prefix);
 
   /// No description provided for @upload.
   ///
@@ -7529,6 +7817,216 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Conditions on one field match any of them, on different fields all.'**
   String get httpConditionTip;
+
+  /// No description provided for @bundleUsageStyle.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage display'**
+  String get bundleUsageStyle;
+
+  /// No description provided for @bundleUsageStyleRing.
+  ///
+  /// In en, this message translates to:
+  /// **'Rings'**
+  String get bundleUsageStyleRing;
+
+  /// No description provided for @bundleUsageStyleBar.
+  ///
+  /// In en, this message translates to:
+  /// **'Progress bars'**
+  String get bundleUsageStyleBar;
+
+  /// No description provided for @bundleUsageStyleConcentric.
+  ///
+  /// In en, this message translates to:
+  /// **'Concentric rings'**
+  String get bundleUsageStyleConcentric;
+
+  /// No description provided for @bundleExpandMembers.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand members'**
+  String get bundleExpandMembers;
+
+  /// No description provided for @bundleCollapseMembers.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse members'**
+  String get bundleCollapseMembers;
+
+  /// No description provided for @serviceAddCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Add custom service'**
+  String get serviceAddCustom;
+
+  /// No description provided for @serviceEditCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit custom service'**
+  String get serviceEditCustom;
+
+  /// No description provided for @serviceCustomGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an HTTP or HTTPS URL (for example https://x.com or https://www.apple.com). The core sends a GET request through the active proxy rules: 2xx shows available with latency, 401/403/429 shows restricted, and timeouts or network errors show unavailable. Drag rows in Manage Services to pin custom sites to the dashboard card.'**
+  String get serviceCustomGuide;
+
+  /// No description provided for @serviceCustomName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get serviceCustomName;
+
+  /// No description provided for @serviceCustomNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional; defaults to host'**
+  String get serviceCustomNameHint;
+
+  /// No description provided for @serviceCustomUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Test URL'**
+  String get serviceCustomUrl;
+
+  /// No description provided for @serviceCustomUrlHint.
+  ///
+  /// In en, this message translates to:
+  /// **'https://example.com'**
+  String get serviceCustomUrlHint;
+
+  /// No description provided for @serviceCustomUrlInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid http:// or https:// URL'**
+  String get serviceCustomUrlInvalid;
+
+  /// No description provided for @hideProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide proxy'**
+  String get hideProxy;
+
+  /// No description provided for @hiddenProxies.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden proxies'**
+  String get hiddenProxies;
+
+  /// No description provided for @unhideProxy.
+  ///
+  /// In en, this message translates to:
+  /// **'Unhide proxy'**
+  String get unhideProxy;
+
+  /// No description provided for @restoreAllHiddenProxies.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore all'**
+  String get restoreAllHiddenProxies;
+
+  /// No description provided for @proxyHiddenTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden {name}'**
+  String proxyHiddenTip(String name);
+
+  /// No description provided for @jumpToSubscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Jump to subscription'**
+  String get jumpToSubscription;
+
+  /// No description provided for @startupWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Startup window'**
+  String get startupWindow;
+
+  /// No description provided for @startupWindowSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Window size'**
+  String get startupWindowSize;
+
+  /// No description provided for @startupWindowSizeRemember.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember last size'**
+  String get startupWindowSizeRemember;
+
+  /// No description provided for @startupWindowSizeDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default (1280 × 880)'**
+  String get startupWindowSizeDefault;
+
+  /// No description provided for @startupWindowSizeCompact.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact (1024 × 720)'**
+  String get startupWindowSizeCompact;
+
+  /// No description provided for @startupWindowSizeLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Large (1440 × 960)'**
+  String get startupWindowSizeLarge;
+
+  /// No description provided for @startupWindowSizeCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom'**
+  String get startupWindowSizeCustom;
+
+  /// No description provided for @startupWindowSizeMaximized.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximized'**
+  String get startupWindowSizeMaximized;
+
+  /// No description provided for @startupWindowCustomSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom size'**
+  String get startupWindowCustomSize;
+
+  /// No description provided for @startupWindowWidth.
+  ///
+  /// In en, this message translates to:
+  /// **'Width'**
+  String get startupWindowWidth;
+
+  /// No description provided for @startupWindowHeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Height'**
+  String get startupWindowHeight;
+
+  /// No description provided for @startupWindowSizeRangeTip.
+  ///
+  /// In en, this message translates to:
+  /// **'{label} must be between {min} and {max}'**
+  String startupWindowSizeRangeTip(String label, int min, int max);
+
+  /// No description provided for @startupWindowUseCurrentSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Use current window size'**
+  String get startupWindowUseCurrentSize;
+
+  /// No description provided for @rememberWindowPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember last position'**
+  String get rememberWindowPosition;
+
+  /// No description provided for @rememberWindowMaximized.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember maximized state'**
+  String get rememberWindowMaximized;
 }
 
 class _AppLocalizationsDelegate

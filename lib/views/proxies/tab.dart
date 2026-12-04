@@ -95,6 +95,28 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
     animateScrollTo(controller, rowOffset);
   }
 
+  void scrollToPrefix(String prefixToken) {
+    if (prefixToken.isEmpty) {
+      return;
+    }
+    final group = currentGroup;
+    final controller = _scrollControllers[group?.name];
+    if (group == null || controller == null) {
+      return;
+    }
+    final cardType = ref.read(proxiesTabStateProvider).proxyCardType;
+    final rowOffset = proxyRowOffsetWhere(
+      proxies: group.all,
+      predicate: (proxy) => proxy.name.startsWith(prefixToken),
+      columns: _columns,
+      rowExtent: getRowExtent(cardType),
+    );
+    if (rowOffset == null) {
+      return;
+    }
+    animateScrollTo(controller, rowOffset);
+  }
+
   Future<void> delayTestCurrentGroup() async {
     final group = currentGroup;
     if (group == null) {

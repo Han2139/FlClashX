@@ -8,6 +8,7 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'common.dart';
 import 'tab.dart';
 
 class ProxiesView extends ConsumerStatefulWidget {
@@ -23,10 +24,12 @@ class ProxiesView extends ConsumerStatefulWidget {
 
 class _ProxiesViewState extends ConsumerState<ProxiesView> {
   final GlobalKey<ProxiesTabViewState> _proxiesTabKey = GlobalKey();
+  final GlobalKey<ProxiesListViewState> _proxiesListKey = GlobalKey();
 
   // The same instance on every build, so the bar changing with the current
   // group or its delay test leaves the page alone.
   late final _tabView = ProxiesTabView(key: _proxiesTabKey);
+  late final _listView = ProxiesListView(key: _proxiesListKey);
   bool _isTab = false;
 
   void _updateStyle(
@@ -35,12 +38,78 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     ref.read(proxiesStyleSettingProvider.notifier).update(update);
   }
 
+  void _scrollToBundlePrefix(String prefixToken) {
+    if (_isTab) {
+      _proxiesTabKey.currentState?.scrollToPrefix(prefixToken);
+    } else {
+      _proxiesListKey.currentState?.scrollToPrefix(prefixToken);
+    }
+  }
+
+  PopupMenuItem? _buildBundleJumpMenuItem(
+    BuildContext context,
+    ProxiesStyleProps style,
+    ProfileBundle? bundle,
+  ) {
+    if (bundle == null || bundle.members.isEmpty) {
+      return null;
+    }
+    final profiles = ref.read(profilesProvider);
+    final proxies = switch (style.type) {
+      ProxiesType.tab => () {
+        final tabState = ref.watch(proxiesTabStateProvider);
+        final group =
+            tabState.groups.getGroup(tabState.currentGroupName ?? '') ??
+            tabState.groups.firstOrNull;
+        return group?.all ?? const <Proxy>[];
+      }(),
+      ProxiesType.list => [
+        for (final group in ref.watch(
+          proxiesListStateProvider.select((state) => state.groups),
+        ))
+          ...group.all,
+      ],
+    };
+    final subItems = <PopupMenuItem>[];
+    for (final member in bundle.members) {
+      final target = profiles.getProfile(member.id);
+      final label = (target?.realLabel ?? member.prefix ?? '').trim();
+      final token = bundleMemberPrefixToken(member, target);
+      if (label.isEmpty || token.isEmpty) {
+        continue;
+      }
+      var count = 0;
+      for (final proxy in proxies) {
+        if (proxy.name.startsWith(token)) {
+          count++;
+        }
+      }
+      subItems.add(
+        PopupMenuItem(
+          label: label,
+          detail: count > 0 ? '$count' : null,
+          onPressed: count > 0 ? () => _scrollToBundlePrefix(token) : null,
+        ),
+      );
+    }
+    if (subItems.isEmpty) {
+      return null;
+    }
+    return PopupMenuItem(
+      glyph: AppGlyphs.profiles,
+      label: context.appLocalizations.jumpToSubscription,
+      subItems: subItems,
+    );
+  }
+
   List<PopupMenuItem> _buildMenuItems(
     BuildContext context,
     ProxiesStyleProps style,
+    ProfileBundle? bundle,
   ) {
     final appLocalizations = context.appLocalizations;
     return [
+      ?_buildBundleJumpMenuItem(context, style, bundle),
       _optionsMenuItem(
         glyph: AppGlyphs.appsList,
         label: appLocalizations.style,
@@ -110,7 +179,18 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
               state.copyWith(hideTimeoutProxies: !state.hideTimeoutProxies),
         ),
       ),
+      if (style.hiddenProxies.isNotEmpty)
+        PopupMenuItem(
+          glyph: AppGlyphs.eye,
+          label: appLocalizations.hiddenProxies,
+          detail: '${style.hiddenProxies.length}',
+          onPressed: () => _showHiddenProxiesSheet(context),
+        ),
     ];
+  }
+
+  void _showHiddenProxiesSheet(BuildContext context) {
+    showNestedSheet(context, builder: (_) => const _HiddenProxiesSheet());
   }
 
   IconButtonData? _buildPrimaryAction() {
@@ -155,6 +235,14 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     final style = ref.watch(proxiesStyleSettingProvider);
     final isLoading = ref.watch(loadingProvider(LoadingTag.proxies));
     final picker = widget.picker;
+    final bundle = picker
+        ? null
+        : ref.watch(
+            currentProfileProvider.select(
+              (profile) =>
+                  profile?.type == ProfileType.bundle ? profile?.bundle : null,
+            ),
+          );
     final primaryAction = _buildPrimaryAction();
     return Scaffold(
       isLoading: isLoading,
@@ -171,12 +259,12 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
             tooltip: context.appLocalizations.scrollToSelected,
           ),
       ],
-      menuItems: picker ? const [] : _buildMenuItems(context, style),
+      menuItems: picker ? const [] : _buildMenuItems(context, style, bundle),
       title: context.appLocalizations.proxies,
       searchState: AppBarSearchState(onSearch: _onSearch),
       body: switch (style.type) {
         ProxiesType.tab => _tabView,
-        ProxiesType.list => const ProxiesListView(),
+        ProxiesType.list => _listView,
       },
     );
   }
@@ -204,4 +292,83 @@ PopupMenuItem _optionsMenuItem<T>({
         ),
     ],
   );
+}
+
+class _HiddenProxiesSheet extends ConsumerWidget {
+  const _HiddenProxiesSheet();
+
+  void _unhide(WidgetRef ref, String proxyName) {
+    ref
+        .read(proxiesStyleSettingProvider.notifier)
+        .update(
+          (state) => state.copyWith(
+            hiddenProxies: [
+              for (final name in state.hiddenProxies)
+                if (name != proxyName) name,
+            ],
+          ),
+        );
+  }
+
+  void _restoreAll(WidgetRef ref) {
+    ref
+        .read(proxiesStyleSettingProvider.notifier)
+        .update((state) => state.copyWith(hiddenProxies: const []));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appLocalizations = context.appLocalizations;
+    final hiddenProxies = ref
+        .watch(
+          proxiesStyleSettingProvider.select(
+            (state) => SelectValue(state.hiddenProxies),
+          ),
+        )
+        .value;
+    return Scaffold(
+      title: appLocalizations.hiddenProxies,
+      iconActions: [
+        if (hiddenProxies.isNotEmpty)
+          IconButtonData(
+            glyph: AppGlyphs.reset,
+            tooltip: appLocalizations.restoreAllHiddenProxies,
+            onPressed: () => _restoreAll(ref),
+          ),
+      ],
+      body: NullStatusSwitcher(
+        isEmpty: hiddenProxies.isEmpty,
+        nullStatus: NullStatus(
+          illustration: NullStatusIllustration.proxies,
+          label: appLocalizations.nullTip(appLocalizations.hiddenProxies),
+        ),
+        child: ListView.builder(
+          padding: context.listInsets.page(
+            top: context.contentTopPadding,
+            bottom: 32 + context.bottomInset,
+          ),
+          itemCount: hiddenProxies.length,
+          itemBuilder: (context, index) {
+            final name = hiddenProxies[index];
+            return ItemPositionProvider(
+              position: ItemPosition.get(index, hiddenProxies.length),
+              child: DecorationListItem(
+                key: ValueKey(name),
+                title: EmojiText(
+                  name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: IconButton(
+                  tooltip: appLocalizations.unhideProxy,
+                  onPressed: () => _unhide(ref, name),
+                  icon: const GlyphIcon(AppGlyphs.eye, size: 18),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
 }

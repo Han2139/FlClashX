@@ -79,17 +79,88 @@ abstract class _$ServiceStatus
   }
 }
 
-/// How many of [enabledServiceTargets] the dashboard card has room for, which
+@ProviderFor(CustomServiceStatus)
+final customServiceStatusProvider = CustomServiceStatusProvider._();
+
+final class CustomServiceStatusProvider
+    extends
+        $NotifierProvider<
+          CustomServiceStatus,
+          RoutedProbeState<CustomServiceConfig, ServiceCheck>
+        > {
+  CustomServiceStatusProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'customServiceStatusProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$customServiceStatusHash();
+
+  @$internal
+  @override
+  CustomServiceStatus create() => CustomServiceStatus();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(
+    RoutedProbeState<CustomServiceConfig, ServiceCheck> value,
+  ) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride:
+          $SyncValueProvider<
+            RoutedProbeState<CustomServiceConfig, ServiceCheck>
+          >(value),
+    );
+  }
+}
+
+String _$customServiceStatusHash() =>
+    r'614cf2e75204aa000070dde6e9193491f82abc5d';
+
+abstract class _$CustomServiceStatus
+    extends $Notifier<RoutedProbeState<CustomServiceConfig, ServiceCheck>> {
+  RoutedProbeState<CustomServiceConfig, ServiceCheck> build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref =
+        this.ref
+            as $Ref<
+              RoutedProbeState<CustomServiceConfig, ServiceCheck>,
+              RoutedProbeState<CustomServiceConfig, ServiceCheck>
+            >;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<
+                RoutedProbeState<CustomServiceConfig, ServiceCheck>,
+                RoutedProbeState<CustomServiceConfig, ServiceCheck>
+              >,
+              RoutedProbeState<CustomServiceConfig, ServiceCheck>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+/// How many of [enabledServiceEntries] the dashboard card has room for, which
 /// its sheet marks as shown there.
 
 @ProviderFor(ShownServiceCount)
 final shownServiceCountProvider = ShownServiceCountProvider._();
 
-/// How many of [enabledServiceTargets] the dashboard card has room for, which
+/// How many of [enabledServiceEntries] the dashboard card has room for, which
 /// its sheet marks as shown there.
 final class ShownServiceCountProvider
     extends $NotifierProvider<ShownServiceCount, int> {
-  /// How many of [enabledServiceTargets] the dashboard card has room for, which
+  /// How many of [enabledServiceEntries] the dashboard card has room for, which
   /// its sheet marks as shown there.
   ShownServiceCountProvider._()
     : super(
@@ -118,9 +189,9 @@ final class ShownServiceCountProvider
   }
 }
 
-String _$shownServiceCountHash() => r'5ed23369fc7ba6ce8d809f06ff026cdbe60f5233';
+String _$shownServiceCountHash() => r'e7d02305f33916eede119d04fb064c73487f2ac1';
 
-/// How many of [enabledServiceTargets] the dashboard card has room for, which
+/// How many of [enabledServiceEntries] the dashboard card has room for, which
 /// its sheet marks as shown there.
 
 abstract class _$ShownServiceCount extends $Notifier<int> {
@@ -235,3 +306,98 @@ final class EnabledServiceTargetsProvider
 
 String _$enabledServiceTargetsHash() =>
     r'7c5f5b6879ea73bd726ec9271b792a7c7b4b6528';
+
+@ProviderFor(serviceEntries)
+final serviceEntriesProvider = ServiceEntriesProvider._();
+
+final class ServiceEntriesProvider
+    extends
+        $FunctionalProvider<
+          List<ServiceDescriptor>,
+          List<ServiceDescriptor>,
+          List<ServiceDescriptor>
+        >
+    with $Provider<List<ServiceDescriptor>> {
+  ServiceEntriesProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'serviceEntriesProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$serviceEntriesHash();
+
+  @$internal
+  @override
+  $ProviderElement<List<ServiceDescriptor>> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  List<ServiceDescriptor> create(Ref ref) {
+    return serviceEntries(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(List<ServiceDescriptor> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<List<ServiceDescriptor>>(value),
+    );
+  }
+}
+
+String _$serviceEntriesHash() => r'ba92b6c9c8934912584b3cc57d0b5d0a84d3d131';
+
+@ProviderFor(enabledServiceEntries)
+final enabledServiceEntriesProvider = EnabledServiceEntriesProvider._();
+
+final class EnabledServiceEntriesProvider
+    extends
+        $FunctionalProvider<
+          List<ServiceDescriptor>,
+          List<ServiceDescriptor>,
+          List<ServiceDescriptor>
+        >
+    with $Provider<List<ServiceDescriptor>> {
+  EnabledServiceEntriesProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'enabledServiceEntriesProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$enabledServiceEntriesHash();
+
+  @$internal
+  @override
+  $ProviderElement<List<ServiceDescriptor>> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  List<ServiceDescriptor> create(Ref ref) {
+    return enabledServiceEntries(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(List<ServiceDescriptor> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<List<ServiceDescriptor>>(value),
+    );
+  }
+}
+
+String _$enabledServiceEntriesHash() =>
+    r'48860dba0842c63d055975884e2e69b914ca6084';

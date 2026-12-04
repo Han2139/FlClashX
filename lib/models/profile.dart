@@ -62,6 +62,50 @@ extension SubscriptionInfoExt on SubscriptionInfo {
 }
 
 @freezed
+abstract class BundleMember with _$BundleMember {
+  const factory BundleMember({required int id, String? prefix}) = _BundleMember;
+
+  factory BundleMember.fromJson(Map<String, Object?> json) =>
+      _$BundleMemberFromJson(json);
+}
+
+@freezed
+abstract class BundleReport with _$BundleReport {
+  const factory BundleReport({
+    @Default(0) int proxies,
+    @Default(0) int duplicates,
+    @Default(0) int groups,
+  }) = _BundleReport;
+
+  factory BundleReport.fromJson(Map<String, Object?> json) =>
+      _$BundleReportFromJson(json);
+}
+
+@freezed
+abstract class ProfileBundle with _$ProfileBundle {
+  const factory ProfileBundle({
+    @Default([]) List<BundleMember> members,
+    @Default(BundleReport()) BundleReport report,
+    @Default({}) Map<String, String> failures,
+    @Default(true) bool collapsed,
+    @Default(false) bool nodesOnly,
+    @Default(ProfileUsageStyle.ring) ProfileUsageStyle usageStyle,
+  }) = _ProfileBundle;
+
+  factory ProfileBundle.fromJson(Map<String, Object?> json) =>
+      _$ProfileBundleFromJson(json);
+}
+
+String bundlePrefixOf(String label) {
+  final cleaned = label
+      .replaceAll(RegExp(r'[\r\n\t]+'), ' ')
+      .replaceAll(',', '')
+      .trim();
+  if (cleaned.length <= 24) return cleaned;
+  return cleaned.substring(0, 24).trim();
+}
+
+@freezed
 abstract class Profile with _$Profile {
   const factory Profile({
     required int id,
@@ -82,6 +126,7 @@ abstract class Profile with _$Profile {
     @Default(ProfileOverrides())
     @JsonKey(fromJson: ProfileOverrides.safeFromJson)
     ProfileOverrides overrides,
+    ProfileBundle? bundle,
   }) = _Profile;
 
   factory Profile.fromJson(Map<String, Object?> json) =>
@@ -108,6 +153,22 @@ abstract class Profile with _$Profile {
       autoUpdateDuration: defaultUpdateDuration,
     );
   }
+
+  factory Profile.bundle({
+    String? label,
+    required ProfileBundle bundle,
+    int? scriptId,
+  }) {
+    return Profile(
+      id: snowflake.id,
+      type: ProfileType.bundle,
+      label: label ?? '',
+      autoUpdate: false,
+      autoUpdateDuration: defaultUpdateDuration,
+      scriptId: scriptId,
+      bundle: bundle,
+    );
+  }
 }
 
 /// A profile leaving out one of the global rules its extension would add.
@@ -121,6 +182,62 @@ extension ProfilesExt on List<Profile> {
   Profile? getProfile(int? profileId) {
     final index = indexWhere((profile) => profile.id == profileId);
     return index == -1 ? null : this[index];
+  }
+
+  List<Profile> bundlesOf(int memberId) {
+    return [
+      for (final profile in this)
+        if (profile.type == ProfileType.bundle &&
+            (profile.bundle?.members.any((m) => m.id == memberId) ?? false))
+          profile,
+    ];
+  }
+
+  List<({String name, SubscriptionInfo info})> bundleMemberUsages(
+    Profile bundleProfile,
+  ) {
+    final members = bundleProfile.bundle?.members;
+    if (members == null || members.isEmpty) return const [];
+    final result = <({String name, SubscriptionInfo info})>[];
+    for (final member in members) {
+      final target = getProfile(member.id);
+      if (target == null) continue;
+      final info = target.subscriptionInfo;
+      if (info == null) continue;
+      if (info.upload + info.download <= 0 &&
+          info.total <= 0 &&
+          info.expire <= 0) {
+        continue;
+      }
+      result.add((name: target.realLabel, info: info));
+    }
+    return result;
+  }
+
+  SubscriptionInfo? bundleAggregatedInfo(Profile bundleProfile) {
+    final usages = bundleMemberUsages(bundleProfile);
+    if (usages.isEmpty) return null;
+    var upload = 0;
+    var download = 0;
+    var total = 0;
+    var earliestExpire = 0;
+    for (final item in usages) {
+      upload += item.info.upload;
+      download += item.info.download;
+      if (item.info.total > 0) {
+        total += item.info.total;
+      }
+      if (item.info.expire > 0 &&
+          (earliestExpire == 0 || item.info.expire < earliestExpire)) {
+        earliestExpire = item.info.expire;
+      }
+    }
+    return SubscriptionInfo(
+      upload: upload,
+      download: download,
+      total: total,
+      expire: earliestExpire,
+    );
   }
 
   Profile optimizeLabel(Profile profile) {

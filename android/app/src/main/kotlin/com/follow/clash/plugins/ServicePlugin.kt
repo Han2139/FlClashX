@@ -152,7 +152,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     private companion object {
-        val SERVICE_CHANNEL = "${Components.PACKAGE_NAME}/service"
-        val CORE_CHANNEL = "${Components.PACKAGE_NAME}/core"
+        val SERVICE_CHANNEL = "${Components.CHANNEL_PREFIX}/service"
+        val CORE_CHANNEL = "${Components.CHANNEL_PREFIX}/core"
     }
 }

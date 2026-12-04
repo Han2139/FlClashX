@@ -62,6 +62,28 @@ const _unprobeableProxyTypes = {
   'Dns',
 };
 
+List<Group> computeHideProxies({
+  required List<Group> groups,
+  required List<Group> allGroups,
+  required Set<String> hiddenProxies,
+}) {
+  if (hiddenProxies.isEmpty) {
+    return groups;
+  }
+  final groupNames = {for (final group in allGroups) group.name};
+  return [
+    for (final group in groups)
+      group.copyWith(
+        all: [
+          for (final proxy in group.all)
+            if (groupNames.contains(proxy.name) ||
+                !hiddenProxies.contains(proxy.name))
+              proxy,
+        ],
+      ),
+  ];
+}
+
 List<Group> computeHideTimeout({
   required List<Group> groups,
   required List<Group> allGroups,

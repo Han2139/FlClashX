@@ -133,7 +133,7 @@ void main() {
 
   /// A phone card shows the first two enabled services.
   final shownIds = [
-    for (final target in ServiceTarget.values.take(2)) target.id,
+    for (final target in ServiceTarget.values.take(4)) target.id,
   ];
 
   AppSettingProps only(List<ServiceTarget> targets) => AppSettingProps(
@@ -174,7 +174,7 @@ void main() {
     expect(find.text('All available'), findsOneWidget);
   });
 
-  testWidgets('a phone card checks the first two services, and only those', (
+  testWidgets('a phone card checks the first four services by default', (
     tester,
   ) async {
     final asked = <String>[];
@@ -189,11 +189,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(asked, unorderedEquals(shownIds));
-    for (final target in ServiceTarget.values.take(2)) {
+    for (final target in ServiceTarget.values.take(4)) {
       expect(tile(target), findsOneWidget);
     }
-    expect(tile(ServiceTarget.values[2]), findsNothing);
-    expect(find.text('45 ms'), findsNWidgets(2));
+    expect(tile(ServiceTarget.values[4]), findsNothing);
+    expect(find.text('45 ms'), findsNWidgets(4));
     expect(find.text(ServiceTarget.google.label), findsNothing);
   });
 
@@ -253,6 +253,7 @@ void main() {
     final [first, second, ...] = ServiceTarget.values;
     await tester.pumpWidget(
       app(
+        settings: const AppSettingProps(serviceStatusCount: 2),
         width: 212,
         density: DashboardDensity.standard,
         body: const ServiceStatusCard(columns: 1),
@@ -260,7 +261,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(asked, unorderedEquals(shownIds));
+    expect(asked, unorderedEquals([first.id, second.id]));
     expect(cellOf(tester, first).left, cellOf(tester, second).left);
     expect(cellOf(tester, second).top, greaterThan(cellOf(tester, first).top));
     expect(cellOf(tester, first).width, rowWidth(tester));
@@ -883,7 +884,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(asked, ['claude', 'google']);
+    expect(asked, ['claude', 'google', 'youtube', 'chatgpt']);
     expect(
       tester.getCenter(tile(ServiceTarget.claude)).dx,
       lessThan(tester.getCenter(tile(ServiceTarget.google)).dx),
@@ -920,14 +921,14 @@ void main() {
 
     expect(find.text('Manage services'), findsOneWidget);
     expect(find.byType(ServiceStatusSheet), findsNothing);
-    await tester.tap(switchOf(ServiceTarget.youtube));
+    await tester.tap(switchOf(ServiceTarget.github));
     await tester.pumpAndSettle();
-    expect(settingsOf(tester).disabledServices, ['youtube']);
+    expect(settingsOf(tester).disabledServices, ['github']);
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.byType(ServiceStatusSheet), findsOneWidget);
-    expect(find.text(ServiceTarget.youtube.label), findsNothing);
+    expect(find.text(ServiceTarget.github.label), findsNothing);
 
     await tester.tap(find.byTooltip('Close'));
     await tester.pumpAndSettle();
@@ -952,29 +953,24 @@ void main() {
     for (final target in [ServiceTarget.google, ServiceTarget.youtube]) {
       expect(marked(target), findsOneWidget, reason: target.label);
     }
-    for (final target in [
-      ServiceTarget.github,
-      ServiceTarget.chatgpt,
-      ServiceTarget.claude,
-    ]) {
-      expect(marked(target), findsNothing, reason: target.label);
+    expect(marked(ServiceTarget.github), findsNothing, reason: 'GitHub');
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -240));
+    await tester.pumpAndSettle();
+    for (final target in [ServiceTarget.chatgpt, ServiceTarget.claude]) {
+      expect(marked(target), findsOneWidget, reason: target.label);
     }
+    expect(marked(ServiceTarget.gemini), findsNothing, reason: 'Gemini');
   });
 
-  testWidgets('the manage page follows the card as its columns change', (
+  testWidgets('the manage page follows the configured service count', (
     tester,
   ) async {
     answer((params) => const []);
-    final columns = ValueNotifier(2);
-    addTearDown(columns.dispose);
     await tester.pumpWidget(
       app(
         width: 320,
         density: DashboardDensity.standard,
-        body: ValueListenableBuilder(
-          valueListenable: columns,
-          builder: (_, columns, _) => ServiceStatusCard(columns: columns),
-        ),
+        body: const ServiceStatusCard(),
       ),
     );
     await tester.pumpAndSettle();
@@ -982,12 +978,25 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Manage services'));
     await tester.pumpAndSettle();
-    final marked = find.text('Shown on the dashboard');
-    expect(marked, findsNWidgets(4));
-
-    columns.value = 1;
+    Finder markedOf(ServiceTarget target) => find.descendant(
+      of: find.widgetWithText(DecorationListItem, target.label),
+      matching: find.text('Shown on the dashboard'),
+    );
+    expect(markedOf(ServiceTarget.google), findsOneWidget);
+    expect(markedOf(ServiceTarget.github), findsOneWidget);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -180));
     await tester.pumpAndSettle();
-    expect(marked, findsNWidgets(2));
+    expect(markedOf(ServiceTarget.youtube), findsOneWidget);
+    expect(markedOf(ServiceTarget.chatgpt), findsOneWidget);
+
+    ProviderScope.containerOf(
+      tester.element(find.byType(ServiceManageView)),
+    ).read(appSettingProvider.notifier).value = const AppSettingProps(
+      serviceStatusCount: 2,
+    );
+    await tester.pumpAndSettle();
+    expect(markedOf(ServiceTarget.youtube), findsNothing);
+    expect(markedOf(ServiceTarget.chatgpt), findsNothing);
   });
 
   testWidgets('the last enabled service cannot be turned off', (tester) async {
@@ -1071,7 +1080,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tile(ServiceTarget.google), findsNothing);
-    expect(asked.skip(2), [ServiceTarget.values[2].id]);
+    expect(asked.skip(4), [ServiceTarget.values[4].id]);
   });
 
   testWidgets('an unexpected error shows the check as failed', (tester) async {

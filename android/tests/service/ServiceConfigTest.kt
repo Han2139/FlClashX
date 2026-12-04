@@ -34,6 +34,7 @@ class ServiceConfigTest {
         val defaults = NotificationParams()
 
         assertEquals("FlClash", defaults.title)
+        assertEquals("", defaults.nodeName)
         assertEquals("STOP", defaults.stopText)
         assertEquals(false, defaults.onlyStatisticsProxy)
         assertEquals(true, defaults.showStopAction)

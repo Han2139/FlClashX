@@ -262,6 +262,18 @@ abstract class Filter with _$Filter {
 }
 
 @freezed
+abstract class CustomServiceConfig with _$CustomServiceConfig {
+  const factory CustomServiceConfig({
+    required String id,
+    required String label,
+    required String url,
+  }) = _CustomServiceConfig;
+
+  factory CustomServiceConfig.fromJson(Map<String, Object?> json) =>
+      _$CustomServiceConfigFromJson(json);
+}
+
+@freezed
 abstract class AppSettingProps with _$AppSettingProps {
   const factory AppSettingProps({
     String? locale,
@@ -302,7 +314,15 @@ abstract class AppSettingProps with _$AppSettingProps {
     @Default(EditorFontSize.standard) EditorFontSize editorFontSize,
     @Default([]) List<String> serviceOrder,
     @Default([]) List<String> disabledServices,
+    @Default([]) List<CustomServiceConfig> customServices,
+    @Default(4) int serviceStatusCount,
+    @Default([]) List<int> expandedBundleIds,
     @Default({}) Map<String, Map<String, double>> tableColumnWidths,
+    @Default(WindowStartupSize.remember) WindowStartupSize windowStartupSize,
+    @Default(1280) int windowStartupWidth,
+    @Default(880) int windowStartupHeight,
+    @Default(true) bool rememberWindowPosition,
+    @Default(true) bool rememberWindowMaximized,
   }) = _AppSettingProps;
 
   factory AppSettingProps.fromJson(Map<String, Object?> json) =>
@@ -354,6 +374,7 @@ abstract class WindowProps with _$WindowProps {
     double? top,
     double? left,
     double? scale,
+    @Default(false) bool maximized,
   }) = _WindowProps;
 
   factory WindowProps.fromJson(Map<String, Object?>? json) =>
@@ -457,6 +478,7 @@ abstract class ProxiesStyleProps with _$ProxiesStyleProps {
     @JsonKey(fromJson: proxyCardTypeSafeFromJson)
     ProxyCardType cardType,
     @Default(false) bool hideTimeoutProxies,
+    @Default([]) List<String> hiddenProxies,
   }) = _ProxiesStyleProps;
 
   factory ProxiesStyleProps.fromJson(Map<String, Object?>? json) => json == null

@@ -14,6 +14,21 @@ Map<String, dynamic> _$FilterToJson(_Filter instance) => <String, dynamic>{
   'regex': instance.regex,
 };
 
+_CustomServiceConfig _$CustomServiceConfigFromJson(Map<String, dynamic> json) =>
+    _CustomServiceConfig(
+      id: json['id'] as String,
+      label: json['label'] as String,
+      url: json['url'] as String,
+    );
+
+Map<String, dynamic> _$CustomServiceConfigToJson(
+  _CustomServiceConfig instance,
+) => <String, dynamic>{
+  'id': instance.id,
+  'label': instance.label,
+  'url': instance.url,
+};
+
 _AppSettingProps _$AppSettingPropsFromJson(
   Map<String, dynamic> json,
 ) => _AppSettingProps(
@@ -80,6 +95,17 @@ _AppSettingProps _$AppSettingPropsFromJson(
           ?.map((e) => e as String)
           .toList() ??
       const [],
+  customServices:
+      (json['customServices'] as List<dynamic>?)
+          ?.map((e) => CustomServiceConfig.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const [],
+  serviceStatusCount: (json['serviceStatusCount'] as num?)?.toInt() ?? 4,
+  expandedBundleIds:
+      (json['expandedBundleIds'] as List<dynamic>?)
+          ?.map((e) => (e as num).toInt())
+          .toList() ??
+      const [],
   tableColumnWidths:
       (json['tableColumnWidths'] as Map<String, dynamic>?)?.map(
         (k, e) => MapEntry(
@@ -90,44 +116,63 @@ _AppSettingProps _$AppSettingPropsFromJson(
         ),
       ) ??
       const {},
+  windowStartupSize:
+      $enumDecodeNullable(
+        _$WindowStartupSizeEnumMap,
+        json['windowStartupSize'],
+      ) ??
+      WindowStartupSize.remember,
+  windowStartupWidth: (json['windowStartupWidth'] as num?)?.toInt() ?? 1280,
+  windowStartupHeight: (json['windowStartupHeight'] as num?)?.toInt() ?? 880,
+  rememberWindowPosition: json['rememberWindowPosition'] as bool? ?? true,
+  rememberWindowMaximized: json['rememberWindowMaximized'] as bool? ?? true,
 );
 
-Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
-    <String, dynamic>{
-      'locale': instance.locale,
-      'dashboardWidgets': instance.dashboardWidgets
-          .map((e) => _$DashboardWidgetEnumMap[e]!)
-          .toList(),
-      'onlyStatisticsProxy': instance.onlyStatisticsProxy,
-      'showNotificationStopAction': instance.showNotificationStopAction,
-      'autoLaunch': instance.autoLaunch,
-      'silentLaunch': instance.silentLaunch,
-      'autoRun': instance.autoRun,
-      'openLogs': instance.openLogs,
-      'closeConnections': instance.closeConnections,
-      'delayTestTimeout': instance.delayTestTimeout,
-      'tabAnimation': _$TabAnimationEnumMap[instance.tabAnimation]!,
-      'floatingNavigationBar': instance.floatingNavigationBar,
-      'autoCheckUpdate': instance.autoCheckUpdate,
-      'updateChannel': _$UpdateChannelEnumMap[instance.updateChannel]!,
-      'sidebarExpanded': instance.sidebarExpanded,
-      'acceptedDisclaimerVersion': instance.acceptedDisclaimerVersion,
-      'minimizeOnExit': instance.minimizeOnExit,
-      'hidden': instance.hidden,
-      'developerMode': instance.developerMode,
-      'restoreStrategy': _$RestoreStrategyEnumMap[instance.restoreStrategy]!,
-      'showTrayTitle': instance.showTrayTitle,
-      'monochromeTrayIcon': instance.monochromeTrayIcon,
-      'checkCertificate': instance.checkCertificate,
-      'userAgents': instance.userAgents,
-      'filters': instance.filters,
-      'hideIp': instance.hideIp,
-      'editorLineWrap': instance.editorLineWrap,
-      'editorFontSize': _$EditorFontSizeEnumMap[instance.editorFontSize]!,
-      'serviceOrder': instance.serviceOrder,
-      'disabledServices': instance.disabledServices,
-      'tableColumnWidths': instance.tableColumnWidths,
-    };
+Map<String, dynamic> _$AppSettingPropsToJson(
+  _AppSettingProps instance,
+) => <String, dynamic>{
+  'locale': instance.locale,
+  'dashboardWidgets': instance.dashboardWidgets
+      .map((e) => _$DashboardWidgetEnumMap[e]!)
+      .toList(),
+  'onlyStatisticsProxy': instance.onlyStatisticsProxy,
+  'showNotificationStopAction': instance.showNotificationStopAction,
+  'autoLaunch': instance.autoLaunch,
+  'silentLaunch': instance.silentLaunch,
+  'autoRun': instance.autoRun,
+  'openLogs': instance.openLogs,
+  'closeConnections': instance.closeConnections,
+  'delayTestTimeout': instance.delayTestTimeout,
+  'tabAnimation': _$TabAnimationEnumMap[instance.tabAnimation]!,
+  'floatingNavigationBar': instance.floatingNavigationBar,
+  'autoCheckUpdate': instance.autoCheckUpdate,
+  'updateChannel': _$UpdateChannelEnumMap[instance.updateChannel]!,
+  'sidebarExpanded': instance.sidebarExpanded,
+  'acceptedDisclaimerVersion': instance.acceptedDisclaimerVersion,
+  'minimizeOnExit': instance.minimizeOnExit,
+  'hidden': instance.hidden,
+  'developerMode': instance.developerMode,
+  'restoreStrategy': _$RestoreStrategyEnumMap[instance.restoreStrategy]!,
+  'showTrayTitle': instance.showTrayTitle,
+  'monochromeTrayIcon': instance.monochromeTrayIcon,
+  'checkCertificate': instance.checkCertificate,
+  'userAgents': instance.userAgents,
+  'filters': instance.filters,
+  'hideIp': instance.hideIp,
+  'editorLineWrap': instance.editorLineWrap,
+  'editorFontSize': _$EditorFontSizeEnumMap[instance.editorFontSize]!,
+  'serviceOrder': instance.serviceOrder,
+  'disabledServices': instance.disabledServices,
+  'customServices': instance.customServices,
+  'serviceStatusCount': instance.serviceStatusCount,
+  'expandedBundleIds': instance.expandedBundleIds,
+  'tableColumnWidths': instance.tableColumnWidths,
+  'windowStartupSize': _$WindowStartupSizeEnumMap[instance.windowStartupSize]!,
+  'windowStartupWidth': instance.windowStartupWidth,
+  'windowStartupHeight': instance.windowStartupHeight,
+  'rememberWindowPosition': instance.rememberWindowPosition,
+  'rememberWindowMaximized': instance.rememberWindowMaximized,
+};
 
 const _$TabAnimationEnumMap = {
   TabAnimation.slide: 'slide',
@@ -148,6 +193,15 @@ const _$EditorFontSizeEnumMap = {
   EditorFontSize.standard: 'standard',
   EditorFontSize.large: 'large',
   EditorFontSize.extraLarge: 'extraLarge',
+};
+
+const _$WindowStartupSizeEnumMap = {
+  WindowStartupSize.remember: 'remember',
+  WindowStartupSize.defaultSize: 'defaultSize',
+  WindowStartupSize.compact: 'compact',
+  WindowStartupSize.large: 'large',
+  WindowStartupSize.custom: 'custom',
+  WindowStartupSize.maximized: 'maximized',
 };
 
 const _$DashboardWidgetEnumMap = {
@@ -215,6 +269,7 @@ _WindowProps _$WindowPropsFromJson(Map<String, dynamic> json) => _WindowProps(
   top: (json['top'] as num?)?.toDouble(),
   left: (json['left'] as num?)?.toDouble(),
   scale: (json['scale'] as num?)?.toDouble(),
+  maximized: json['maximized'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$WindowPropsToJson(_WindowProps instance) =>
@@ -224,6 +279,7 @@ Map<String, dynamic> _$WindowPropsToJson(_WindowProps instance) =>
       'top': instance.top,
       'left': instance.left,
       'scale': instance.scale,
+      'maximized': instance.maximized,
     };
 
 _VpnProps _$VpnPropsFromJson(Map<String, dynamic> json) => _VpnProps(
@@ -311,6 +367,11 @@ _ProxiesStyleProps _$ProxiesStylePropsFromJson(Map<String, dynamic> json) =>
           ? ProxyCardType.standard
           : proxyCardTypeSafeFromJson(json['cardType']),
       hideTimeoutProxies: json['hideTimeoutProxies'] as bool? ?? false,
+      hiddenProxies:
+          (json['hiddenProxies'] as List<dynamic>?)
+              ?.map((e) => e as String)
+              .toList() ??
+          const [],
     );
 
 Map<String, dynamic> _$ProxiesStylePropsToJson(_ProxiesStyleProps instance) =>
@@ -321,6 +382,7 @@ Map<String, dynamic> _$ProxiesStylePropsToJson(_ProxiesStyleProps instance) =>
       'iconStyle': _$ProxiesIconStyleEnumMap[instance.iconStyle]!,
       'cardType': _$ProxyCardTypeEnumMap[instance.cardType]!,
       'hideTimeoutProxies': instance.hideTimeoutProxies,
+      'hiddenProxies': instance.hiddenProxies,
     };
 
 const _$ProxiesTypeEnumMap = {ProxiesType.tab: 'tab', ProxiesType.list: 'list'};

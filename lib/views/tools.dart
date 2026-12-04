@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'config/advanced.dart';
 import 'developer.dart';
 import 'disclaimer.dart';
+import 'speed_test.dart';
 import 'theme.dart';
 
 class ToolsView extends ConsumerStatefulWidget {
@@ -64,6 +65,7 @@ class _ToolViewState extends ConsumerState<ToolsView> {
     return generateSection(
       title: context.appLocalizations.settings,
       items: [
+        const _SpeedTestItem(),
         const _LocaleItem(),
         const _ThemeItem(),
         if (system.isDesktop) const _HotkeyItem(),
@@ -142,6 +144,19 @@ class _LocaleItem extends ConsumerWidget {
           : basicLocaleListResolution([
               currentLocale,
             ], AppLocalizations.supportedLocales),
+    );
+  }
+}
+
+class _SpeedTestItem extends StatelessWidget {
+  const _SpeedTestItem();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListItem.open(
+      leading: const GlyphIcon(AppGlyphs.speed),
+      title: Text(context.appLocalizations.speedTest),
+      widget: const SpeedTestView(),
     );
   }
 }

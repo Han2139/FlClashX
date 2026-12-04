@@ -32,6 +32,7 @@ const (
 	profileOutboundsMethod   CoreMethod = "profile.outbounds"
 	profileBuildMethod       CoreMethod = "profile.build"
 	profileClearEffectMethod CoreMethod = "profile.clearEffect"
+	profileMergeMethod       CoreMethod = "profile.merge"
 
 	proxyListMethod       CoreMethod = "proxy.list"
 	proxySelectMethod     CoreMethod = "proxy.select"
@@ -73,6 +74,11 @@ const (
 	probeOutboundIPMethod CoreMethod = "probe.outboundIp"
 	probeServicesMethod   CoreMethod = "probe.services"
 
+	speedTestStartMethod   CoreMethod = "speedTest.start"
+	speedTestProbeMethod   CoreMethod = "speedTest.probe"
+	speedTestCancelMethod  CoreMethod = "speedTest.cancel"
+	speedTestServersMethod CoreMethod = "speedTest.servers"
+
 	mitmCertificateMethod         CoreMethod = "mitm.certificate"
 	mitmGenerateCertificateMethod CoreMethod = "mitm.generateCertificate"
 	mitmValidateMethod            CoreMethod = "mitm.validate"
@@ -100,6 +106,7 @@ const (
 	RouteChangedMessage   MessageType = "routeChanged"
 	DialerLoopMessage     MessageType = "dialerLoop"
 	RequestTrafficMessage MessageType = "requestTraffic"
+	SpeedTestMessage      MessageType = "speedTest"
 )
 
 type Message struct {

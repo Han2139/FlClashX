@@ -9,10 +9,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:rust_api/window.dart';
 
+const compactWindowSize = Size(1024, 720);
+const largeWindowSize = Size(1440, 960);
+const minStartupWindowWidth = 380;
+const maxStartupWindowWidth = 7680;
+const minStartupWindowHeight = 400;
+const maxStartupWindowHeight = 4320;
+
 class Window implements WindowPort {
   static const _tintOpacity = 0.5;
   static Window? _instance;
   bool _supportsPosition = false;
+  bool _pendingMaximize = false;
   WindowEffect? _blurEffect;
   late final WindowVisibilityController _visibility =
       WindowVisibilityController(
@@ -34,7 +42,11 @@ class Window implements WindowPort {
     return _instance!;
   }
 
-  Future<void> init(int version, WindowProps props) async {
+  Future<void> init(
+    int version,
+    WindowProps props, [
+    AppSettingProps setting = defaultAppSettingProps,
+  ]) async {
     if (!safeModeBuild) {
       if (system.isWindows) {
         unawaited(protocol.registerWindows(protocolSchemes));
@@ -51,22 +63,76 @@ class Window implements WindowPort {
     if (!system.isMacOS || version > 10) {
       await desktopWindow.setTitleBarStyle(TitleBarStyle.hidden);
     }
-    await desktopWindow.setSize(props.savedSize ?? await _defaultSize());
-    await desktopWindow.setMinimumSize(const Size(380, 400));
-    await _windowPosition(props);
+    await applyStartupGeometry(props, setting);
     await desktopWindow.setPreventClose(true);
   }
 
-  Future<Size> _defaultSize() async {
+  @visibleForTesting
+  Future<void> applyStartupGeometry(
+    WindowProps props, [
+    AppSettingProps setting = defaultAppSettingProps,
+  ]) async {
+    _supportsPosition = !system.isMacOS;
+    if (system.isLinux) {
+      _supportsPosition = await desktopWindow.isPositionSupported();
+    }
+    final size = await _resolveStartupSize(props, setting);
+    await desktopWindow.setSize(size);
+    await desktopWindow.setMinimumSize(const Size(380, 400));
+    if (setting.windowStartupSize == WindowStartupSize.maximized ||
+        setting.rememberWindowPosition) {
+      await _windowPosition(
+        props.copyWith(width: size.width, height: size.height),
+      );
+    } else if (_supportsPosition) {
+      await _center();
+    }
+    _pendingMaximize = switch (setting.windowStartupSize) {
+      WindowStartupSize.maximized => true,
+      WindowStartupSize.remember =>
+        setting.rememberWindowMaximized && props.maximized,
+      _ => false,
+    };
+  }
+
+  Future<Size> _resolveStartupSize(
+    WindowProps props,
+    AppSettingProps setting,
+  ) async {
+    return switch (setting.windowStartupSize) {
+      WindowStartupSize.remember ||
+      WindowStartupSize.maximized => props.savedSize ?? await _defaultSize(),
+      WindowStartupSize.defaultSize => await _defaultSize(),
+      WindowStartupSize.compact => await _fittedSize(compactWindowSize),
+      WindowStartupSize.large => await _fittedSize(largeWindowSize),
+      WindowStartupSize.custom => Size(
+        setting.windowStartupWidth
+            .clamp(minStartupWindowWidth, maxStartupWindowWidth)
+            .toDouble(),
+        setting.windowStartupHeight
+            .clamp(minStartupWindowHeight, maxStartupWindowHeight)
+            .toDouble(),
+      ),
+    };
+  }
+
+  Future<Size> _fittedSize(Size target) async {
     try {
       final display = await desktopWindow.getPrimaryDisplay();
-      return display == null
-          ? defaultWindowSize
-          : fittedWindowSize(display.workArea.size);
+      if (display == null) {
+        return target;
+      }
+      final visible = display.workArea.size;
+      return Size(
+        math.min(target.width, visible.width * 0.9),
+        math.min(target.height, visible.height * 0.9),
+      );
     } catch (_) {
-      return defaultWindowSize;
+      return target;
     }
   }
+
+  Future<Size> _defaultSize() => _fittedSize(defaultWindowSize);
 
   Future<void> _windowPosition(WindowProps props) async {
     if (!_supportsPosition) {
@@ -128,6 +194,7 @@ class Window implements WindowPort {
       scale: hasValidPosition && system.isWindows
           ? _windowScale
           : current.scale,
+      maximized: false,
     );
   }
 
@@ -210,6 +277,10 @@ class Window implements WindowPort {
 
   Future<void> _showWindow() async {
     await _turn(true, desktopWindow.show);
+    if (_pendingMaximize) {
+      _pendingMaximize = false;
+      await desktopWindow.maximize();
+    }
     await desktopWindow.focus();
   }
 

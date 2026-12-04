@@ -42,7 +42,9 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
           await preferences.saveShareState(next);
         }, duration: const Duration(seconds: 1));
         if (prev?.needSyncSharedState != next.needSyncSharedState) {
-          service?.syncState(next.needSyncSharedState);
+          debouncer.call(FunctionTag.syncSharedState, () {
+            service?.syncState(next.needSyncSharedState);
+          }, duration: const Duration(milliseconds: 150));
         }
       }
     });
@@ -66,6 +68,7 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
   @override
   void dispose() {
     debouncer.cancel(FunctionTag.reloadPackages);
+    debouncer.cancel(FunctionTag.syncSharedState);
     if (app?.onPackagesChanged == _reloadPackages) {
       app?.onPackagesChanged = null;
     }
