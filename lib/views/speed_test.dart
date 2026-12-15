@@ -176,17 +176,45 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView> {
     return port > 0 ? port : null;
   }
 
+  SpeedTestOutbound? _resolveOutboundForHost(
+    String host, {
+    required bool direct,
+  }) {
+    if (direct || !mounted) return null;
+    final target = host.trim().toLowerCase();
+    if (target.isEmpty) return null;
+    final recent = ref.read(requestsProvider).recentReversed(150);
+    for (final item in recent) {
+      if (item.chains.isEmpty) continue;
+      final itemHost = item.metadata.host.trim().toLowerCase();
+      if (itemHost.isEmpty) continue;
+      if (itemHost == target ||
+          itemHost.endsWith('.$target') ||
+          target.endsWith('.$itemHost')) {
+        return SpeedTestOutbound(
+          chains: item.chains,
+          rule: item.rule,
+          rulePayload: item.rulePayload,
+        );
+      }
+    }
+    return null;
+  }
+
   Future<void> _runProbe() async {
     if (_testing) return;
     final serial = ++_probeSerial;
+    final direct = _useDirect();
     setState(() {
       _probing = true;
     });
     try {
       final result = await _engine.probe(
         settings: _settings,
-        direct: _useDirect(),
+        direct: direct,
         mixedPort: _mixedPort(),
+        resolveOutbound: (host) =>
+            _resolveOutboundForHost(host, direct: direct),
       );
       if (!mounted || serial != _probeSerial || _testing) return;
       setState(() {
@@ -228,6 +256,8 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView> {
         settings: _settings,
         direct: direct,
         mixedPort: mixedPort,
+        resolveOutbound: (host) =>
+            _resolveOutboundForHost(host, direct: direct),
         onProgress: _onProgress,
       );
       if (!mounted) return;
@@ -565,16 +595,21 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView> {
     final isStart = ref.watch(isStartProvider);
     final exitIp = info?.exitIp ?? '';
     final exitRegion = _exitRegionOf(info);
-    final chains = info?.outbound?.chains ?? const <String>[];
+    final outbound =
+        info?.outbound ??
+        _resolveOutboundForHost(
+          info?.server?.host ?? '',
+          direct: info?.direct ?? !isStart,
+        );
+    final chains = outbound?.chains ?? const <String>[];
     final routeText = chains.isNotEmpty
         ? chains.reversed.join(' → ')
         : (info?.direct ?? !isStart)
         ? l10n.direct
         : '—';
     final ruleText = [
-      if ((info?.outbound?.rule ?? '').isNotEmpty) info!.outbound!.rule,
-      if ((info?.outbound?.rulePayload ?? '').isNotEmpty)
-        info!.outbound!.rulePayload,
+      if ((outbound?.rule ?? '').isNotEmpty) outbound!.rule,
+      if ((outbound?.rulePayload ?? '').isNotEmpty) outbound!.rulePayload,
     ].join(', ');
     final serverText = _serverLine(info?.server, _settings.provider);
 

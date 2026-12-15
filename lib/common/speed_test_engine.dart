@@ -38,10 +38,14 @@ class SpeedTestEngine {
     _clients.clear();
   }
 
-  HttpClient _createClient({required bool direct, int? mixedPort}) {
+  HttpClient _createClient({
+    required bool direct,
+    int? mixedPort,
+    bool autoUncompress = false,
+  }) {
     final client = HttpClient()
       ..connectionTimeout = _connectTimeout
-      ..autoUncompress = false
+      ..autoUncompress = autoUncompress
       ..maxConnectionsPerHost = 16;
     if (!direct && mixedPort != null && mixedPort > 0) {
       client.findProxy = (_) => 'PROXY $localhost:$mixedPort';
@@ -61,7 +65,11 @@ class SpeedTestEngine {
     required bool direct,
     int? mixedPort,
   }) async {
-    final client = _createClient(direct: direct, mixedPort: mixedPort);
+    final client = _createClient(
+      direct: direct,
+      mixedPort: mixedPort,
+      autoUncompress: true,
+    );
     try {
       final uri = Uri.parse(
         'https://www.speedtest.net/api/js/servers?engine=js&https_functional=true&limit=15',
@@ -94,17 +102,29 @@ class SpeedTestEngine {
     required SpeedTestSettings settings,
     required bool direct,
     int? mixedPort,
+    SpeedTestOutbound? Function(String host)? resolveOutbound,
   }) async {
     _cancelled = false;
-    final client = _createClient(direct: direct, mixedPort: mixedPort);
+    final metaClient = _createClient(
+      direct: direct,
+      mixedPort: mixedPort,
+      autoUncompress: true,
+    );
     try {
-      final trace = await _fetchCloudflareTrace(client);
+      final exitData = await _fetchExitInfo(metaClient);
       final endpoints = await _resolveEndpoints(
-        client,
+        metaClient,
         settings,
         direct: direct,
         mixedPort: mixedPort,
+        colo: exitData.colo,
       );
+      var outbound = resolveOutbound?.call(endpoints.server.host);
+      if (!direct && outbound == null && resolveOutbound != null) {
+        await _touchEndpoint(metaClient, endpoints.latencyUrl);
+        await Future<void>.delayed(const Duration(milliseconds: 180));
+        outbound = resolveOutbound(endpoints.server.host);
+      }
       return SpeedTestState(
         provider: settings.provider,
         protocol: SpeedTestProtocol.http1.value,
@@ -113,10 +133,9 @@ class SpeedTestEngine {
             : 1,
         duration: settings.duration,
         direct: direct,
-        exitIp: trace['ip'] ?? '',
-        exitInfo: trace['loc'] != null
-            ? <String, dynamic>{'countryCode': trace['loc']}
-            : null,
+        exitIp: exitData.ip,
+        exitInfo: exitData.info,
+        outbound: outbound,
         server: endpoints.server,
         phase: SpeedTestPhase.done,
       );
@@ -128,7 +147,7 @@ class SpeedTestEngine {
         phase: SpeedTestPhase.done,
       );
     } finally {
-      _disposeClient(client);
+      _disposeClient(metaClient);
     }
   }
 
@@ -136,6 +155,7 @@ class SpeedTestEngine {
     required SpeedTestSettings settings,
     required bool direct,
     int? mixedPort,
+    SpeedTestOutbound? Function(String host)? resolveOutbound,
     required void Function(SpeedTestState state) onProgress,
   }) async {
     _cancelled = false;
@@ -144,6 +164,11 @@ class SpeedTestEngine {
         : 1;
     final durationSec = settings.duration.clamp(3, 30);
     final client = _createClient(direct: direct, mixedPort: mixedPort);
+    final metaClient = _createClient(
+      direct: direct,
+      mixedPort: mixedPort,
+      autoUncompress: true,
+    );
 
     var state = SpeedTestState(
       provider: settings.provider,
@@ -156,25 +181,28 @@ class SpeedTestEngine {
     onProgress(state);
 
     try {
-      final trace = await _fetchCloudflareTrace(client);
+      final exitData = await _fetchExitInfo(metaClient);
       if (_cancelled) {
         return state.copyWith(phase: SpeedTestPhase.done, error: 'cancelled');
       }
       final endpoints = await _resolveEndpoints(
-        client,
+        metaClient,
         settings,
         direct: direct,
         mixedPort: mixedPort,
+        colo: exitData.colo,
       );
       if (_cancelled) {
         return state.copyWith(phase: SpeedTestPhase.done, error: 'cancelled');
       }
 
+      SpeedTestOutbound? currentOutbound() =>
+          state.outbound ?? resolveOutbound?.call(endpoints.server.host);
+
       state = state.copyWith(
-        exitIp: trace['ip'] ?? '',
-        exitInfo: trace['loc'] != null
-            ? <String, dynamic>{'countryCode': trace['loc']}
-            : null,
+        exitIp: exitData.ip,
+        exitInfo: exitData.info,
+        outbound: currentOutbound(),
         server: endpoints.server,
         phase: SpeedTestPhase.latency,
         progress: 0.05,
@@ -182,7 +210,7 @@ class SpeedTestEngine {
       onProgress(state);
 
       final (latencyMs, jitterMs) = await _measureLatency(
-        client,
+        metaClient,
         endpoints.latencyUrl,
       );
       if (_cancelled) {
@@ -192,6 +220,7 @@ class SpeedTestEngine {
       state = state.copyWith(
         latency: latencyMs,
         jitter: jitterMs,
+        outbound: currentOutbound(),
         phase: SpeedTestPhase.download,
         progress: 0.1,
       );
@@ -199,16 +228,20 @@ class SpeedTestEngine {
 
       final downloadRes = await _measureDownload(
         client: client,
+        probeClient: metaClient,
         url: endpoints.downloadUrl,
+        latencyUrl: endpoints.latencyUrl,
         streams: streams,
         duration: Duration(seconds: durationSec),
-        onSample: (bps, fraction, totalBytes) {
+        onSample: (bps, fraction, totalBytes, loadedMs) {
           if (_cancelled) return;
           state = state.copyWith(
             phase: SpeedTestPhase.download,
             speed: bps,
             download: bps,
             bytes: totalBytes,
+            downloadLatency: loadedMs > 0 ? loadedMs : state.downloadLatency,
+            outbound: currentOutbound(),
             progress: 0.1 + 0.45 * fraction,
           );
           onProgress(state);
@@ -220,8 +253,12 @@ class SpeedTestEngine {
 
       state = state.copyWith(
         download: downloadRes.bps,
+        downloadLatency: downloadRes.loadedLatency > 0
+            ? downloadRes.loadedLatency
+            : state.downloadLatency,
         speed: 0,
         bytes: downloadRes.bytes,
+        outbound: currentOutbound(),
         phase: SpeedTestPhase.upload,
         progress: 0.55,
       );
@@ -229,17 +266,21 @@ class SpeedTestEngine {
 
       final uploadRes = await _measureUpload(
         client: client,
+        probeClient: metaClient,
         url: endpoints.uploadUrl,
+        latencyUrl: endpoints.latencyUrl,
         streams: streams,
         duration: Duration(seconds: durationSec),
         baseBytes: downloadRes.bytes,
-        onSample: (bps, fraction, totalBytes) {
+        onSample: (bps, fraction, totalBytes, loadedMs) {
           if (_cancelled) return;
           state = state.copyWith(
             phase: SpeedTestPhase.upload,
             speed: bps,
             upload: bps,
             bytes: totalBytes,
+            uploadLatency: loadedMs > 0 ? loadedMs : state.uploadLatency,
+            outbound: currentOutbound(),
             progress: 0.55 + 0.45 * fraction,
           );
           onProgress(state);
@@ -249,12 +290,33 @@ class SpeedTestEngine {
         return state.copyWith(phase: SpeedTestPhase.done, error: 'cancelled');
       }
 
+      final dlLat = downloadRes.loadedLatency > 0
+          ? downloadRes.loadedLatency
+          : state.downloadLatency;
+      final ulLat = uploadRes.loadedLatency > 0
+          ? uploadRes.loadedLatency
+          : state.uploadLatency;
+      final loadedSamples = [
+        if (dlLat > 0) dlLat,
+        if (ulLat > 0) ulLat,
+      ];
+      final rpm = loadedSamples.isEmpty
+          ? 0
+          : (60000 /
+                    (loadedSamples.reduce((a, b) => a + b) /
+                        loadedSamples.length))
+                .round();
+
       final finalState = state.copyWith(
         phase: SpeedTestPhase.done,
         progress: 1.0,
         speed: 0,
         download: downloadRes.bps,
         upload: uploadRes.bps,
+        downloadLatency: dlLat,
+        uploadLatency: ulLat,
+        rpm: rpm,
+        outbound: currentOutbound(),
         bytes: uploadRes.bytes,
         error: downloadRes.bps <= 0 && uploadRes.bps <= 0 ? 'unavailable' : '',
       );
@@ -272,19 +334,72 @@ class SpeedTestEngine {
       );
     } finally {
       _disposeClient(client);
+      _disposeClient(metaClient);
     }
   }
 
-  Future<Map<String, String>> _fetchCloudflareTrace(HttpClient client) async {
+  Future<void> _touchEndpoint(HttpClient client, Uri url) async {
+    try {
+      final req = await client.getUrl(url).timeout(const Duration(seconds: 4));
+      req.headers.set(HttpHeaders.userAgentHeader, browserUa);
+      final resp = await req.close().timeout(const Duration(seconds: 4));
+      await resp.drain<void>().timeout(
+        const Duration(seconds: 2),
+        onTimeout: () {},
+      );
+    } catch (_) {}
+  }
+
+  Future<({String ip, Map<String, dynamic>? info, String colo})> _fetchExitInfo(
+    HttpClient client,
+  ) async {
+    // 1. Cloudflare speed meta (returns IP + country + city + ISP + colo).
+    try {
+      final req = await client
+          .getUrl(Uri.parse('https://speed.cloudflare.com/meta'))
+          .timeout(const Duration(seconds: 5));
+      req.headers.set(HttpHeaders.userAgentHeader, browserUa);
+      final resp = await req.close().timeout(const Duration(seconds: 5));
+      if (resp.statusCode == 200) {
+        final body = await resp
+            .transform(utf8.decoder)
+            .join()
+            .timeout(const Duration(seconds: 5));
+        final json = jsonDecode(body);
+        if (json is Map) {
+          final ip = '${json['clientIp'] ?? ''}'.trim();
+          final country = '${json['country'] ?? ''}'.trim();
+          final city = '${json['city'] ?? ''}'.trim();
+          final org = '${json['asOrganization'] ?? ''}'.trim();
+          final colo = '${json['colo'] ?? ''}'.trim();
+          if (ip.isNotEmpty) {
+            return (
+              ip: ip,
+              info: <String, dynamic>{
+                if (country.isNotEmpty) 'countryCode': country,
+                if (city.isNotEmpty) 'city': city,
+                if (org.isNotEmpty) 'org': org,
+              },
+              colo: colo,
+            );
+          }
+        }
+      } else {
+        await resp.drain<void>();
+      }
+    } catch (_) {}
+
+    // 2. Fallback: Cloudflare cdn-cgi/trace.
     try {
       final req = await client
           .getUrl(Uri.parse('https://www.cloudflare.com/cdn-cgi/trace'))
           .timeout(const Duration(seconds: 5));
       req.headers.set(HttpHeaders.userAgentHeader, browserUa);
       final resp = await req.close().timeout(const Duration(seconds: 5));
-      final body = await resp.transform(utf8.decoder).join().timeout(
-        const Duration(seconds: 5),
-      );
+      final body = await resp
+          .transform(utf8.decoder)
+          .join()
+          .timeout(const Duration(seconds: 5));
       final map = <String, String>{};
       for (final line in body.split('\n')) {
         final idx = line.indexOf('=');
@@ -292,10 +407,53 @@ class SpeedTestEngine {
           map[line.substring(0, idx).trim()] = line.substring(idx + 1).trim();
         }
       }
-      return map;
-    } catch (_) {
-      return const {};
-    }
+      final ip = map['ip'] ?? '';
+      if (ip.isNotEmpty) {
+        final loc = map['loc'] ?? '';
+        return (
+          ip: ip,
+          info: loc.isNotEmpty ? <String, dynamic>{'countryCode': loc} : null,
+          colo: map['colo'] ?? '',
+        );
+      }
+    } catch (_) {}
+
+    // 3. Fallback: api.ip.sb/geoip.
+    try {
+      final req = await client
+          .getUrl(Uri.parse('https://api.ip.sb/geoip'))
+          .timeout(const Duration(seconds: 5));
+      req.headers.set(HttpHeaders.userAgentHeader, browserUa);
+      final resp = await req.close().timeout(const Duration(seconds: 5));
+      if (resp.statusCode == 200) {
+        final body = await resp
+            .transform(utf8.decoder)
+            .join()
+            .timeout(const Duration(seconds: 5));
+        final json = jsonDecode(body);
+        if (json is Map) {
+          final ip = '${json['ip'] ?? ''}'.trim();
+          final country = '${json['country_code'] ?? ''}'.trim();
+          final city = '${json['city'] ?? ''}'.trim();
+          final org = '${json['isp'] ?? json['organization'] ?? ''}'.trim();
+          if (ip.isNotEmpty) {
+            return (
+              ip: ip,
+              info: <String, dynamic>{
+                if (country.isNotEmpty) 'countryCode': country,
+                if (city.isNotEmpty) 'city': city,
+                if (org.isNotEmpty) 'org': org,
+              },
+              colo: '',
+            );
+          }
+        }
+      } else {
+        await resp.drain<void>();
+      }
+    } catch (_) {}
+
+    return (ip: '', info: null, colo: '');
   }
 
   Future<_Endpoints> _resolveEndpoints(
@@ -303,6 +461,7 @@ class SpeedTestEngine {
     SpeedTestSettings settings, {
     required bool direct,
     int? mixedPort,
+    String colo = '',
   }) async {
     switch (settings.provider) {
       case SpeedTestProvider.apple:
@@ -346,8 +505,9 @@ class SpeedTestEngine {
             'https://speed.cloudflare.com/__down?bytes=50000000',
           ),
           uploadUrl: Uri.parse('https://speed.cloudflare.com/__up'),
-          server: const SpeedTestServer(
+          server: SpeedTestServer(
             host: 'speed.cloudflare.com',
+            colo: colo,
             sponsor: 'Cloudflare',
           ),
         );
@@ -426,12 +586,43 @@ class SpeedTestEngine {
     return (median, diffSum / (samples.length - 1));
   }
 
-  Future<({double bps, int bytes})> _measureDownload({
+  Future<double?> _singleLatencyProbe(HttpClient client, Uri url) async {
+    final sw = Stopwatch()..start();
+    try {
+      final req = await client.getUrl(url).timeout(const Duration(seconds: 4));
+      req.headers.set(HttpHeaders.userAgentHeader, browserUa);
+      final resp = await req.close().timeout(const Duration(seconds: 4));
+      sw.stop();
+      await resp.drain<void>().timeout(
+        const Duration(seconds: 1),
+        onTimeout: () {},
+      );
+      return sw.elapsedMicroseconds / 1000.0;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  double _medianOf(List<double> samples) {
+    if (samples.isEmpty) return 0.0;
+    final sorted = List<double>.of(samples)..sort();
+    return sorted[sorted.length ~/ 2];
+  }
+
+  Future<({double bps, int bytes, double loadedLatency})> _measureDownload({
     required HttpClient client,
+    required HttpClient probeClient,
     required Uri url,
+    required Uri latencyUrl,
     required int streams,
     required Duration duration,
-    required void Function(double bps, double fraction, int totalBytes) onSample,
+    required void Function(
+      double bps,
+      double fraction,
+      int totalBytes,
+      double loadedLatency,
+    )
+    onSample,
   }) async {
     final sw = Stopwatch()..start();
     final deadline = DateTime.now().add(duration);
@@ -439,6 +630,7 @@ class SpeedTestEngine {
     var lastBytes = 0;
     var lastUs = 0;
     var stopWorkers = false;
+    final loadedSamples = <double>[];
 
     final ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (_cancelled || stopWorkers) return;
@@ -449,11 +641,25 @@ class SpeedTestEngine {
         final instantBps = (deltaBytes * 8.0) / (deltaUs / 1e6);
         final fraction = (sw.elapsedMilliseconds / duration.inMilliseconds)
             .clamp(0.0, 1.0);
-        onSample(instantBps, fraction, totalBytes);
+        onSample(instantBps, fraction, totalBytes, _medianOf(loadedSamples));
       }
       lastBytes = totalBytes;
       lastUs = nowUs;
     });
+
+    Future<void> latencySampler() async {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      while (!_cancelled && !stopWorkers && DateTime.now().isBefore(deadline)) {
+        final ms = await _singleLatencyProbe(probeClient, latencyUrl);
+        if (ms != null && ms > 0 && !stopWorkers) {
+          loadedSamples.add(ms);
+        }
+        if (_cancelled || stopWorkers || !DateTime.now().isBefore(deadline)) {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 900));
+      }
+    }
 
     Future<void> worker() async {
       while (!_cancelled && !stopWorkers && DateTime.now().isBefore(deadline)) {
@@ -463,7 +669,9 @@ class SpeedTestEngine {
           final resp = await req.close().timeout(_connectTimeout);
           await for (final chunk in resp) {
             totalBytes += chunk.length;
-            if (_cancelled || stopWorkers || !DateTime.now().isBefore(deadline)) {
+            if (_cancelled ||
+                stopWorkers ||
+                !DateTime.now().isBefore(deadline)) {
               break;
             }
           }
@@ -477,9 +685,10 @@ class SpeedTestEngine {
     }
 
     try {
-      await Future.wait(
-        List.generate(math.max(1, streams), (_) => worker()),
-      ).timeout(
+      await Future.wait([
+        ...List.generate(math.max(1, streams), (_) => worker()),
+        latencySampler(),
+      ]).timeout(
         duration + const Duration(seconds: 2),
         onTimeout: () {
           stopWorkers = true;
@@ -494,16 +703,28 @@ class SpeedTestEngine {
 
     final elapsedSec = sw.elapsedMicroseconds / 1e6;
     final avgBps = elapsedSec > 0 ? (totalBytes * 8.0) / elapsedSec : 0.0;
-    return (bps: avgBps, bytes: totalBytes);
+    return (
+      bps: avgBps,
+      bytes: totalBytes,
+      loadedLatency: _medianOf(loadedSamples),
+    );
   }
 
-  Future<({double bps, int bytes})> _measureUpload({
+  Future<({double bps, int bytes, double loadedLatency})> _measureUpload({
     required HttpClient client,
+    required HttpClient probeClient,
     required Uri url,
+    required Uri latencyUrl,
     required int streams,
     required Duration duration,
     required int baseBytes,
-    required void Function(double bps, double fraction, int totalBytes) onSample,
+    required void Function(
+      double bps,
+      double fraction,
+      int totalBytes,
+      double loadedLatency,
+    )
+    onSample,
   }) async {
     final sw = Stopwatch()..start();
     final deadline = DateTime.now().add(duration);
@@ -511,6 +732,7 @@ class SpeedTestEngine {
     var lastBytes = 0;
     var lastUs = 0;
     var stopWorkers = false;
+    final loadedSamples = <double>[];
 
     final ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (_cancelled || stopWorkers) return;
@@ -521,11 +743,30 @@ class SpeedTestEngine {
         final instantBps = (deltaBytes * 8.0) / (deltaUs / 1e6);
         final fraction = (sw.elapsedMilliseconds / duration.inMilliseconds)
             .clamp(0.0, 1.0);
-        onSample(instantBps, fraction, baseBytes + uploadedBytes);
+        onSample(
+          instantBps,
+          fraction,
+          baseBytes + uploadedBytes,
+          _medianOf(loadedSamples),
+        );
       }
       lastBytes = uploadedBytes;
       lastUs = nowUs;
     });
+
+    Future<void> latencySampler() async {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      while (!_cancelled && !stopWorkers && DateTime.now().isBefore(deadline)) {
+        final ms = await _singleLatencyProbe(probeClient, latencyUrl);
+        if (ms != null && ms > 0 && !stopWorkers) {
+          loadedSamples.add(ms);
+        }
+        if (_cancelled || stopWorkers || !DateTime.now().isBefore(deadline)) {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 900));
+      }
+    }
 
     Future<void> worker() async {
       while (!_cancelled && !stopWorkers && DateTime.now().isBefore(deadline)) {
@@ -535,7 +776,9 @@ class SpeedTestEngine {
           req.headers.contentType = ContentType.binary;
           req.contentLength = _uploadChunkSize * 4;
           for (var i = 0; i < 4; i++) {
-            if (_cancelled || stopWorkers || !DateTime.now().isBefore(deadline)) {
+            if (_cancelled ||
+                stopWorkers ||
+                !DateTime.now().isBefore(deadline)) {
               break;
             }
             req.add(_uploadPayload);
@@ -557,9 +800,10 @@ class SpeedTestEngine {
     }
 
     try {
-      await Future.wait(
-        List.generate(math.max(1, streams), (_) => worker()),
-      ).timeout(
+      await Future.wait([
+        ...List.generate(math.max(1, streams), (_) => worker()),
+        latencySampler(),
+      ]).timeout(
         duration + const Duration(seconds: 2),
         onTimeout: () {
           stopWorkers = true;
@@ -574,6 +818,10 @@ class SpeedTestEngine {
 
     final elapsedSec = sw.elapsedMicroseconds / 1e6;
     final avgBps = elapsedSec > 0 ? (uploadedBytes * 8.0) / elapsedSec : 0.0;
-    return (bps: avgBps, bytes: baseBytes + uploadedBytes);
+    return (
+      bps: avgBps,
+      bytes: baseBytes + uploadedBytes,
+      loadedLatency: _medianOf(loadedSamples),
+    );
   }
 }
