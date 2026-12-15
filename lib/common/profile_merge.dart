@@ -935,8 +935,34 @@ List<Map<String, Object?>> _mapItems(Object? value) {
 
 String _stringValue(Object? value) => value is String ? value : '';
 
-/// Extracts deduplicated proxy names in order from a Clash YAML profile string.
-List<String> extractProfileProxyNames(String yamlText) {
+typedef BundleProxyEntry = ({String name, String type});
+
+String _formatProxyType(String raw) {
+  final lower = raw.trim().toLowerCase();
+  return switch (lower) {
+    '' => '',
+    'ss' => 'Shadowsocks',
+    'ssr' => 'ShadowsocksR',
+    'vmess' => 'VMess',
+    'vless' => 'Vless',
+    'trojan' => 'Trojan',
+    'hysteria' => 'Hysteria',
+    'hysteria2' => 'Hysteria2',
+    'tuic' => 'TUIC',
+    'anytls' => 'AnyTLS',
+    'wireguard' => 'WireGuard',
+    'socks5' => 'Socks5',
+    'http' => 'HTTP',
+    'snell' => 'Snell',
+    'ssh' => 'SSH',
+    'mieru' => 'Mieru',
+    _ => '${lower[0].toUpperCase()}${lower.substring(1)}',
+  };
+}
+
+/// Extracts deduplicated proxy entries (name + display type) in order from a
+/// Clash YAML profile string.
+List<BundleProxyEntry> extractProfileProxies(String yamlText) {
   if (yamlText.trim().isEmpty) return const [];
   final Object? doc;
   try {
@@ -947,7 +973,7 @@ List<String> extractProfileProxyNames(String yamlText) {
   if (doc is! YamlMap) return const [];
   final proxies = doc['proxies'];
   if (proxies is! YamlList) return const [];
-  final names = <String>[];
+  final entries = <BundleProxyEntry>[];
   final seen = <String>{};
   for (final item in proxies) {
     if (item is! YamlMap) continue;
@@ -955,18 +981,30 @@ List<String> extractProfileProxyNames(String yamlText) {
     if (raw is! String) continue;
     final name = raw.trim();
     if (name.isEmpty || !seen.add(name)) continue;
-    names.add(name);
+    final rawType = item['type'];
+    final type = rawType is String ? _formatProxyType(rawType) : '';
+    entries.add((name: name, type: type));
   }
-  return names;
+  return entries;
 }
 
-/// Reads deduplicated proxy names from a profile YAML file on disk.
-Future<List<String>> loadProfileProxyNames(File file) async {
+/// Reads deduplicated proxy entries from a profile YAML file on disk.
+Future<List<BundleProxyEntry>> loadProfileProxies(File file) async {
   if (!await file.exists()) return const [];
   try {
     final text = await file.readAsString();
-    return extractProfileProxyNames(text);
+    return extractProfileProxies(text);
   } catch (_) {
     return const [];
   }
 }
+
+/// Extracts deduplicated proxy names in order from a Clash YAML profile string.
+List<String> extractProfileProxyNames(String yamlText) => [
+  for (final entry in extractProfileProxies(yamlText)) entry.name,
+];
+
+/// Reads deduplicated proxy names from a profile YAML file on disk.
+Future<List<String>> loadProfileProxyNames(File file) async => [
+  for (final entry in await loadProfileProxies(file)) entry.name,
+];

@@ -145,6 +145,10 @@ proxies:
       extractProfileProxyNames(yaml),
       ['[ SubA ] - HK-01', '[ SubA ] - JP-01'],
     );
+    expect(extractProfileProxies(yaml), [
+      (name: '[ SubA ] - HK-01', type: 'Shadowsocks'),
+      (name: '[ SubA ] - JP-01', type: 'VMess'),
+    ]);
     expect(extractProfileProxyNames(''), isEmpty);
     expect(extractProfileProxyNames('not: [valid'), isEmpty);
   });

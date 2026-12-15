@@ -34,7 +34,7 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
   late var _usageStyle =
       widget.profile?.bundle?.usageStyle ?? ProfileUsageStyle.ring;
   late int? _scriptId = widget.profile?.scriptId;
-  List<String>? _bundleNodes;
+  List<BundleProxyEntry>? _bundleNodes;
   var _saving = false;
 
   int? get _id => widget.profile?.id;
@@ -57,7 +57,7 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
 
   Future<void> _loadBundleNodes(Profile profile) async {
     final file = await profile.file;
-    final nodes = await loadProfileProxyNames(file);
+    final nodes = await loadProfileProxies(file);
     if (!mounted) return;
     setState(() {
       _bundleNodes = nodes;
@@ -365,7 +365,7 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
         .value;
     final hiddenInBundleCount = switch (_bundleNodes) {
       final nodes? when hiddenProxies.isNotEmpty =>
-        nodes.where(hiddenProxies.toSet().contains).length,
+        nodes.where((node) => hiddenProxies.toSet().contains(node.name)).length,
       _ => 0,
     };
 
@@ -610,7 +610,7 @@ class _BundleHiddenNodesSheet extends ConsumerStatefulWidget {
   final Profile profile;
   final List<BundleMember> members;
   final List<Profile> allProfiles;
-  final List<String>? initialNodes;
+  final List<BundleProxyEntry>? initialNodes;
 
   @override
   ConsumerState<_BundleHiddenNodesSheet> createState() =>
@@ -619,7 +619,9 @@ class _BundleHiddenNodesSheet extends ConsumerStatefulWidget {
 
 class _BundleHiddenNodesSheetState
     extends ConsumerState<_BundleHiddenNodesSheet> {
-  List<String>? _nodes;
+  static const _gridSpacing = 8.0;
+
+  List<BundleProxyEntry>? _nodes;
   late Set<String> _hidden;
   var _query = SearchQuery('');
   String? _selectedMemberToken;
@@ -636,14 +638,31 @@ class _BundleHiddenNodesSheetState
 
   Future<void> _load() async {
     final file = await widget.profile.file;
-    final nodes = await loadProfileProxyNames(file);
+    final nodes = await loadProfileProxies(file);
     if (!mounted) return;
     setState(() {
       _nodes = nodes;
     });
   }
 
-  List<_MemberFilterOption> _buildMemberOptions(List<String> nodes) {
+  double _cardHeightOf(ProxyCardType cardType) {
+    final measure = globalState.measure;
+    final baseHeight =
+        16 +
+        measure.textHeight(AppTextStyle.subheadline) * 2 +
+        measure.textHeight(AppTextStyle.footnote) +
+        8 +
+        4;
+    return switch (cardType) {
+      ProxyCardType.loose =>
+        baseHeight + measure.textHeight(AppTextStyle.subheadline),
+      ProxyCardType.standard => baseHeight,
+      ProxyCardType.compact =>
+        baseHeight - measure.textHeight(AppTextStyle.subheadline),
+    };
+  }
+
+  List<_MemberFilterOption> _buildMemberOptions(List<BundleProxyEntry> nodes) {
     final options = <_MemberFilterOption>[];
     final seenTokens = <String>{};
     for (final member in widget.members) {
@@ -655,7 +674,7 @@ class _BundleHiddenNodesSheetState
       }
       var count = 0;
       for (final node in nodes) {
-        if (node.startsWith(token)) {
+        if (node.name.startsWith(token)) {
           count++;
         }
       }
@@ -676,13 +695,13 @@ class _BundleHiddenNodesSheetState
     });
   }
 
-  void _setVisibleHidden(List<String> visible, bool hidden) {
+  void _setVisibleHidden(List<BundleProxyEntry> visible, bool hidden) {
     if (visible.isEmpty) return;
     setState(() {
       if (hidden) {
-        _hidden.addAll(visible);
+        _hidden.addAll(visible.map((node) => node.name));
       } else {
-        _hidden.removeAll(visible);
+        _hidden.removeAll(visible.map((node) => node.name));
       }
     });
   }
@@ -690,15 +709,15 @@ class _BundleHiddenNodesSheetState
   void _handleSave() {
     final nodes = _nodes;
     if (nodes != null) {
-      final bundleSet = nodes.toSet();
+      final bundleSet = {for (final node in nodes) node.name};
       ref.read(proxiesStyleSettingProvider.notifier).update((state) {
         final preserved = [
           for (final name in state.hiddenProxies)
             if (!bundleSet.contains(name)) name,
         ];
         final newlyHidden = [
-          for (final name in nodes)
-            if (_hidden.contains(name)) name,
+          for (final node in nodes)
+            if (_hidden.contains(node.name)) node.name,
         ];
         return state.copyWith(hiddenProxies: [...preserved, ...newlyHidden]);
       });
@@ -718,12 +737,12 @@ class _BundleHiddenNodesSheetState
       child: DecoratedBox(
         decoration: ShapeDecoration(
           color: selected
-              ? colorScheme.primary.opacity15
+              ? colorScheme.primary
               : context.raisedSurfaceLevel.colorOf(colorScheme),
           shape: AppShape.full,
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
           child: Text(
             label,
             maxLines: 1,
@@ -731,8 +750,8 @@ class _BundleHiddenNodesSheetState
                 .of(context, emphasized: selected)
                 .copyWith(
                   color: selected
-                      ? colorScheme.primary
-                      : colorScheme.onSurfaceVariant,
+                      ? colorScheme.onPrimary
+                      : colorScheme.onSurface,
                 ),
           ),
         ),
@@ -740,9 +759,87 @@ class _BundleHiddenNodesSheetState
     );
   }
 
+  Widget _buildProxyCard(
+    BuildContext context,
+    BundleProxyEntry node, {
+    required bool isHidden,
+    required ProxyCardType cardType,
+  }) {
+    final measure = globalState.measure;
+    final maxLines = switch (cardType) {
+      ProxyCardType.compact => 1,
+      ProxyCardType.standard => 2,
+      ProxyCardType.loose => 3,
+    };
+    final typeStyle = AppTextStyle.footnote
+        .of(context)
+        .copyWith(
+          overflow: TextOverflow.ellipsis,
+          color: context.colorScheme.onSurface.opacity80,
+        );
+    return Card(
+      radius: AppCorner.lg,
+      enterActionsOnRight: true,
+      key: ValueKey(node.name),
+      onPressed: () => _toggleNode(node.name, !isHidden),
+      isSelected: isHidden,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 4,
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height:
+                      measure.textHeight(AppTextStyle.subheadline) * maxLines,
+                  child: EmojiText(
+                    node.name,
+                    maxLines: maxLines,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyle.subheadline.of(context),
+                  ),
+                ),
+              ),
+              if (isHidden) const SelectionBadge(),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: measure.textHeight(AppTextStyle.footnote),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.center,
+              spacing: 6,
+              children: [
+                Flexible(
+                  child: Text(node.type, maxLines: 1, style: typeStyle),
+                ),
+                if (isHidden)
+                  GlyphIcon(
+                    AppGlyphs.eyeOff,
+                    size: 14,
+                    color: context.colorScheme.primary,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.appLocalizations;
+    final proxyStyle = ref.watch(
+      proxiesStyleSettingProvider.select(
+        (state) => (cardType: state.cardType, layout: state.layout),
+      ),
+    );
     final nodes = _nodes;
     final memberOptions = nodes == null
         ? const <_MemberFilterOption>[]
@@ -752,15 +849,19 @@ class _BundleHiddenNodesSheetState
         ? _selectedMemberToken
         : null;
     final filtered = nodes == null
-        ? const <String>[]
+        ? const <BundleProxyEntry>[]
         : [
-            for (final name in nodes)
-              if (activeToken == null || name.startsWith(activeToken)) name,
-          ].whereMatches(_query, (name) => [name]).toList();
-    final hiddenVisibleCount = filtered.where(_hidden.contains).length;
+            for (final node in nodes)
+              if (activeToken == null || node.name.startsWith(activeToken))
+                node,
+          ].whereMatches(_query, (node) => [node.name, node.type]).toList();
+    final hiddenVisibleCount = filtered
+        .where((node) => _hidden.contains(node.name))
+        .length;
     final allVisibleHidden =
         filtered.isNotEmpty && hiddenVisibleCount == filtered.length;
     final anyVisibleHidden = hiddenVisibleCount > 0;
+    final cardHeight = _cardHeightOf(proxyStyle.cardType);
 
     return Scaffold(
       title: l10n.hideProxy,
@@ -852,30 +953,33 @@ class _BundleHiddenNodesSheetState
                         illustration: NullStatusIllustration.proxies,
                         label: l10n.nullTip(l10n.proxies),
                       ),
-                      child: ListView.builder(
-                        padding: context.listInsets.page(
-                          bottom: 32 + context.bottomInset,
-                        ),
-                        itemCount: filtered.length,
-                        itemBuilder: (context, index) {
-                          final name = filtered[index];
-                          final isHidden = _hidden.contains(name);
-                          return ItemPositionProvider(
-                            position: ItemPosition.get(index, filtered.length),
-                            child: DecorationListItem(
-                              key: ValueKey(name),
-                              title: EmojiText(
-                                name,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              trailing: Checkbox(
-                                value: isHidden,
-                                onChanged: (value) =>
-                                    _toggleNode(name, value ?? false),
-                              ),
-                              onPressed: () => _toggleNode(name, !isHidden),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final columns = getProxiesColumns(
+                            constraints.maxWidth,
+                            proxyStyle.layout,
+                          );
+                          return GridView.builder(
+                            padding: context.listInsets.page(
+                              bottom: 32 + context.bottomInset,
                             ),
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: columns,
+                                  mainAxisSpacing: _gridSpacing,
+                                  crossAxisSpacing: _gridSpacing,
+                                  mainAxisExtent: cardHeight,
+                                ),
+                            itemCount: filtered.length,
+                            itemBuilder: (context, index) {
+                              final node = filtered[index];
+                              return _buildProxyCard(
+                                context,
+                                node,
+                                isHidden: _hidden.contains(node.name),
+                                cardType: proxyStyle.cardType,
+                              );
+                            },
                           );
                         },
                       ),
