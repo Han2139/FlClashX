@@ -94,7 +94,7 @@ abstract class SpeedTestNode with _$SpeedTestNode {
 abstract class SpeedTestSettings with _$SpeedTestSettings {
   const factory SpeedTestSettings({
     @Default(SpeedTestProvider.apple) SpeedTestProvider provider,
-    @Default(SpeedTestProtocol.http2) SpeedTestProtocol protocol,
+    @Default(SpeedTestProtocol.http1) SpeedTestProtocol protocol,
     @Default(10) int duration,
     @Default(true) bool multiThread,
     @JsonKey(name: 'use-system-dns') @Default(false) bool useSystemDns,
@@ -127,9 +127,8 @@ extension SpeedTestStateExt on SpeedTestState {
 extension SpeedTestSettingsExt on SpeedTestSettings {
   static const multiThreadStreams = 8;
 
-  SpeedTestSettings get normalized => protocol == SpeedTestProtocol.http1
-      ? copyWith(protocol: SpeedTestProtocol.http2)
-      : this;
+  SpeedTestSettings get normalized =>
+      copyWith(protocol: SpeedTestProtocol.http1);
 
   Map<String, Object?> toParams(String proxy, {String lang = ''}) => {
     'provider': provider.name,

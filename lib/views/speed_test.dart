@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/speed_test_engine.dart';
 import 'package:fl_clash/common/speed_test_store.dart';
-import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/features.dart';
 import 'package:fl_clash/models/models.dart';
@@ -101,10 +101,10 @@ class SpeedTestView extends ConsumerStatefulWidget {
   ConsumerState<SpeedTestView> createState() => _SpeedTestViewState();
 }
 
-class _SpeedTestViewState extends ConsumerState<SpeedTestView>
-    with CoreEventListener {
+class _SpeedTestViewState extends ConsumerState<SpeedTestView> {
+  final _engine = SpeedTestEngine();
   SpeedTestSettings _settings = const SpeedTestSettings();
-  late String _proxy = widget.initialProxy;
+  late String _proxy = widget.initialProxy == _directTarget ? _directTarget : '';
   SpeedTestState? _state;
   SpeedTestState? _probe;
   var _probing = false;
@@ -118,23 +118,16 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView>
   @override
   void initState() {
     super.initState();
-    coreEventManager.addListener(this);
     unawaited(_load());
   }
 
   @override
   void dispose() {
-    coreEventManager.removeListener(this);
-    if (_testing || _probing) {
-      unawaited(
-        ref.read(coreHandlerProvider).cancelSpeedTest().catchError((_) => true),
-      );
-    }
+    _engine.cancel();
     super.dispose();
   }
 
-  @override
-  void onSpeedTest(SpeedTestState state) {
+  void _onProgress(SpeedTestState state) {
     if (!mounted || !_testing) return;
     setState(() {
       _state = state;
@@ -165,18 +158,22 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView>
   }
 
   String _effectiveProxy(List<Group> groups) {
-    if (_proxy.isEmpty || _proxy == _directTarget) return _proxy;
-    final exists = groups.any(
-      (group) =>
-          group.name == _proxy ||
-          group.all.any((proxy) => proxy.name == _proxy),
-    );
-    return exists ? _proxy : '';
+    return _proxy == _directTarget ? _directTarget : '';
   }
 
   String _requestProxy() {
     final running = ref.read(isStartProvider);
-    return running ? _effectiveProxy(ref.read(groupsProvider)) : '';
+    return running ? _effectiveProxy(const []) : _directTarget;
+  }
+
+  bool _useDirect() => !ref.read(isStartProvider) || _proxy == _directTarget;
+
+  int? _mixedPort() {
+    if (_useDirect()) return null;
+    final port = ref.read(
+      patchClashConfigProvider.select((state) => state.mixedPort),
+    );
+    return port > 0 ? port : null;
   }
 
   Future<void> _runProbe() async {
@@ -186,9 +183,11 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView>
       _probing = true;
     });
     try {
-      final result = await ref
-          .read(coreHandlerProvider)
-          .probeSpeedTest(_settings.toParams(_requestProxy()));
+      final result = await _engine.probe(
+        settings: _settings,
+        direct: _useDirect(),
+        mixedPort: _mixedPort(),
+      );
       if (!mounted || serial != _probeSerial || _testing) return;
       setState(() {
         _probe = result;
@@ -205,6 +204,8 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView>
   Future<void> _startTest() async {
     if (_testing) return;
     final proxy = _requestProxy();
+    final direct = _useDirect();
+    final mixedPort = _mixedPort();
     setState(() {
       _testing = true;
       _probing = false;
@@ -218,13 +219,17 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView>
             ? SpeedTestSettingsExt.multiThreadStreams
             : 1,
         duration: _settings.duration,
+        direct: direct,
         phase: SpeedTestPhase.connecting,
       );
     });
     try {
-      final result = await ref
-          .read(coreHandlerProvider)
-          .startSpeedTest(_settings.toParams(proxy));
+      final result = await _engine.run(
+        settings: _settings,
+        direct: direct,
+        mixedPort: mixedPort,
+        onProgress: _onProgress,
+      );
       if (!mounted) return;
       final shouldSave =
           result.error.isEmpty && (result.download > 0 || result.upload > 0);
@@ -260,9 +265,7 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView>
 
   Future<void> _stopTest() async {
     if (!_testing) return;
-    try {
-      await ref.read(coreHandlerProvider).cancelSpeedTest();
-    } catch (_) {}
+    _engine.cancel();
   }
 
   void _updateSettings(SpeedTestSettings next, {bool reprobe = true}) {
@@ -298,7 +301,8 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView>
       context,
       builder: (_) => _SpeedTestSettingsSheet(
         settings: _settings,
-        proxy: _requestProxy(),
+        direct: _useDirect(),
+        mixedPort: _mixedPort(),
         onChanged: (next) => _updateSettings(next),
       ),
     );
@@ -733,20 +737,6 @@ class _SpeedTestProxyPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.appLocalizations;
-    final seen = <String>{};
-    final nodes = <String>[];
-    for (final group in groups) {
-      for (final proxy in group.all) {
-        if (proxy.name == _directTarget ||
-            proxy.name == 'REJECT' ||
-            proxy.name == 'PASS') {
-          continue;
-        }
-        if (seen.add(proxy.name)) {
-          nodes.add(proxy.name);
-        }
-      }
-    }
     return Scaffold(
       title: l10n.speedTestRouteTarget,
       body: ListView(
@@ -773,53 +763,6 @@ class _SpeedTestProxyPicker extends StatelessWidget {
               ),
             ],
           ),
-          if (groups.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            generateSection(
-              title: l10n.proxyGroup,
-              items: [
-                for (final group in groups)
-                  ListItem(
-                    title: EmojiText(
-                      group.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    subtitle: group.now != null && group.now!.isNotEmpty
-                        ? EmojiText(
-                            group.now!,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          )
-                        : null,
-                    trailing: current == group.name
-                        ? const GlyphIcon(AppGlyphs.check)
-                        : null,
-                    onTap: () => Navigator.of(context).pop(group.name),
-                  ),
-              ],
-            ),
-          ],
-          if (nodes.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            generateSection(
-              title: l10n.proxies,
-              items: [
-                for (final name in nodes)
-                  ListItem(
-                    title: EmojiText(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    trailing: current == name
-                        ? const GlyphIcon(AppGlyphs.check)
-                        : null,
-                    onTap: () => Navigator.of(context).pop(name),
-                  ),
-              ],
-            ),
-          ],
         ],
       ),
     );
@@ -829,12 +772,14 @@ class _SpeedTestProxyPicker extends StatelessWidget {
 class _SpeedTestSettingsSheet extends ConsumerStatefulWidget {
   const _SpeedTestSettingsSheet({
     required this.settings,
-    required this.proxy,
+    required this.direct,
+    required this.mixedPort,
     required this.onChanged,
   });
 
   final SpeedTestSettings settings;
-  final String proxy;
+  final bool direct;
+  final int? mixedPort;
   final ValueChanged<SpeedTestSettings> onChanged;
 
   @override
@@ -860,12 +805,10 @@ class _SpeedTestSettingsSheetState
       _loadingServers = true;
     });
     try {
-      final list = await ref
-          .read(coreHandlerProvider)
-          .getSpeedTestServers(
-            proxy: widget.proxy,
-            useSystemDns: _settings.useSystemDns,
-          );
+      final list = await SpeedTestEngine().fetchServers(
+        direct: widget.direct,
+        mixedPort: widget.mixedPort,
+      );
       if (!mounted) return;
       setState(() {
         _servers = list;
@@ -909,20 +852,6 @@ class _SpeedTestSettingsSheetState
                   );
                 },
               ),
-              ListItem<SpeedTestProtocol>.options(
-                title: Text(l10n.speedTestProtocol),
-                options: const [
-                  SpeedTestProtocol.http2,
-                  SpeedTestProtocol.quic,
-                ],
-                value: _settings.protocol == SpeedTestProtocol.quic
-                    ? SpeedTestProtocol.quic
-                    : SpeedTestProtocol.http2,
-                textBuilder: (value) => value.label,
-                onChanged: (value) {
-                  _update(_settings.copyWith(protocol: value));
-                },
-              ),
               ListItem<int>.options(
                 title: Text(l10n.speedTestDuration),
                 options: _speedTestDurations,
@@ -941,14 +870,6 @@ class _SpeedTestSettingsSheetState
                   value: _settings.multiThread,
                   onChanged: (value) =>
                       _update(_settings.copyWith(multiThread: value)),
-                ),
-              ),
-              ListItem(
-                title: Text(l10n.speedTestSystemDns),
-                trailing: Switch(
-                  value: _settings.useSystemDns,
-                  onChanged: (value) =>
-                      _update(_settings.copyWith(useSystemDns: value)),
                 ),
               ),
             ],

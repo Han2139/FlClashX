@@ -1764,7 +1764,7 @@ return $default(_that.provider,_that.protocol,_that.duration,_that.multiThread,_
 @JsonSerializable()
 
 class _SpeedTestSettings implements SpeedTestSettings {
-  const _SpeedTestSettings({this.provider = SpeedTestProvider.apple, this.protocol = SpeedTestProtocol.http2, this.duration = 10, this.multiThread = true, @JsonKey(name: 'use-system-dns') this.useSystemDns = false, this.server});
+  const _SpeedTestSettings({this.provider = SpeedTestProvider.apple, this.protocol = SpeedTestProtocol.http1, this.duration = 10, this.multiThread = true, @JsonKey(name: 'use-system-dns') this.useSystemDns = false, this.server});
   factory _SpeedTestSettings.fromJson(Map<String, dynamic> json) => _$SpeedTestSettingsFromJson(json);
 
 @override@JsonKey() final  SpeedTestProvider provider;

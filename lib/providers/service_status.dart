@@ -1,5 +1,5 @@
 import 'package:fl_clash/common/mixin.dart';
-import 'package:fl_clash/common/service_probe.dart';
+import 'package:fl_clash/core/service_probe.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -42,7 +42,6 @@ class ServiceStatus extends _$ServiceStatus
           value: check,
           coreEpoch: check.coreEpoch,
           routeVersion: check.routeVersion,
-          hits: check.hits,
           timedOut: check.status == ServiceProbeStatus.timeout,
         ),
     };
@@ -68,9 +67,14 @@ class CustomServiceStatus extends _$CustomServiceStatus
     CustomServiceConfig target,
     RouteState route,
   ) async {
+    final mixedPort = ref.read(
+      patchClashConfigProvider.select((state) => state.mixedPort),
+    );
     final checks = await checkCustomServices(
-      ref.read(coreHandlerProvider),
       proxyName: route.proxied ? '' : directOutbound,
+      mixedPort: route.proxied ? mixedPort : null,
+      coreEpoch: route.coreEpoch,
+      routeVersion: route.routeVersion,
       targets: [target],
     );
     final check = checks[target];
@@ -80,7 +84,6 @@ class CustomServiceStatus extends _$CustomServiceStatus
           value: check,
           coreEpoch: check.coreEpoch,
           routeVersion: check.routeVersion,
-          hits: check.hits,
           timedOut: check.status == ServiceProbeStatus.timeout,
         ),
     };

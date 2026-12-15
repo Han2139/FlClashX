@@ -159,7 +159,7 @@ _SpeedTestSettings _$SpeedTestSettingsFromJson(Map<String, dynamic> json) =>
           SpeedTestProvider.apple,
       protocol:
           $enumDecodeNullable(_$SpeedTestProtocolEnumMap, json['protocol']) ??
-          SpeedTestProtocol.http2,
+          SpeedTestProtocol.http1,
       duration: (json['duration'] as num?)?.toInt() ?? 10,
       multiThread: json['multiThread'] as bool? ?? true,
       useSystemDns: json['use-system-dns'] as bool? ?? false,
@@ -178,11 +178,7 @@ Map<String, dynamic> _$SpeedTestSettingsToJson(_SpeedTestSettings instance) =>
       'server': instance.server,
     };
 
-const _$SpeedTestProtocolEnumMap = {
-  SpeedTestProtocol.http1: 'http1',
-  SpeedTestProtocol.http2: 'http2',
-  SpeedTestProtocol.quic: 'quic',
-};
+const _$SpeedTestProtocolEnumMap = {SpeedTestProtocol.http1: 'http1'};
 
 _SpeedTestData _$SpeedTestDataFromJson(Map<String, dynamic> json) =>
     _SpeedTestData(

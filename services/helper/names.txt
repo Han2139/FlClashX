@@ -1,0 +1,5 @@
+HELPER_SERVICE_NAME=FlClashXHelperService
+HELPER_PORT_KEY=SYSTEM\CurrentControlSet\Services\FlClashXHelperService\Runtime
+HELPER_PORT_VALUE=Port
+HELPER_UNIT_PATH=/etc/systemd/system/flclashx-helper.service
+HELPER_SOCKET_PATH=/run/flclashx/helper.sock

@@ -12,11 +12,11 @@ void main() {
       useSystemDns: true,
     );
     final normalized = settings.normalized;
-    expect(normalized.protocol, SpeedTestProtocol.http2);
+    expect(normalized.protocol, SpeedTestProtocol.http1);
     final params = normalized.toParams('HK-01');
     expect(params['provider'], 'cloudflare');
     expect(params['proxy'], 'HK-01');
-    expect(params['protocol'], 'h2');
+    expect(params['protocol'], 'h1');
     expect(params['streams'], 8);
     expect(params['duration'], 15);
     expect(params['use-system-dns'], true);
@@ -42,7 +42,7 @@ void main() {
       'bytes': 650000000,
     });
     expect(state.isFinished, true);
-    expect(state.protocolLabel, 'HTTP/3 (QUIC)');
+    expect(state.protocolLabel, 'HTTP/1.1');
     expect(state.exitIp, '1.2.3.4');
     expect(state.rpm, 1800);
   });

@@ -6,8 +6,6 @@ import com.google.gson.JsonObject
 data class SharedState(
     val startTip: String = "Starting VPN...",
     val stopTip: String = "Stopping VPN...",
-    val localNetworkTip: String =
-        "Local network permission denied: using the gvisor stack, LAN is unreachable.",
     val currentProfileName: String = "FlClash",
     val currentNodeName: String = "",
     val stopText: String = "Stop",
@@ -18,3 +16,5 @@ data class SharedState(
     // The Core's own setup params, handed on as Flutter wrote them.
     val setupParams: JsonObject? = null,
 )
+
+data class RunObservation(val options: VpnOptions, val startedAt: Long)

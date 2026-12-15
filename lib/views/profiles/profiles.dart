@@ -20,6 +20,18 @@ import 'edit.dart';
 import 'merge.dart';
 import 'preview.dart';
 
+Future<void> syncProfile(WidgetRef ref, Profile profile) async {
+  await globalState.loadingRun(() async {
+    final action = ref.read(profilesActionProvider.notifier);
+    if (profile.type == ProfileType.bundle) {
+      final failures = await action.generateBundle(profile.id, refresh: true);
+      dialogs.showFailures(failures);
+    } else {
+      await action.updateProfile(profile);
+    }
+  }, tag: LoadingTag.profiles);
+}
+
 double get _profileItemHeight {
   final measure = globalState.measure;
   return listRowExtent(
@@ -39,64 +51,14 @@ class ProfilesView extends ConsumerStatefulWidget {
 }
 
 class _ProfilesViewState extends ConsumerState<ProfilesView> {
-  bool _isUpdating = false;
-
-  Future<void> _updateProfiles(List<Profile> profiles) async {
-    if (_isUpdating == true) {
-      return;
-    }
-    _isUpdating = true;
-    final appLocalizations = context.appLocalizations;
-    final profilesAction = ref.read(profilesActionProvider.notifier);
-    final List<UpdatingMessage> messages = [];
-    final urlProfiles = [
-      for (final profile in profiles)
-        if (profile.type == ProfileType.url) profile,
-    ];
-    final bundleProfiles = [
-      for (final profile in profiles)
-        if (profile.type == ProfileType.bundle) profile,
-    ];
-    await Future.wait(
-      urlProfiles.map((profile) async {
-        try {
-          await profilesAction.updateProfile(profile, showLoading: true);
-        } catch (e) {
-          messages.add(
-            UpdatingMessage(
-              label: profile.realLabel,
-              message: userFacingErrorMessage(e, appLocalizations),
-            ),
-          );
-        }
-      }),
-    );
-    await Future.wait(
-      bundleProfiles.map((profile) async {
-        try {
-          await profilesAction.generateBundle(profile.id, refresh: false);
-        } catch (e) {
-          messages.add(
-            UpdatingMessage(
-              label: profile.realLabel,
-              message: userFacingErrorMessage(e, appLocalizations),
-            ),
-          );
-        }
-      }),
-    );
-    dialogs.showFailures(messages);
-    _isUpdating = false;
-  }
-
   List<IconButtonData> _buildActions(List<Profile> profiles) {
     return profiles.isNotEmpty
         ? [
             IconButtonData(
               glyph: AppGlyphs.sync,
-              onPressed: () {
-                _updateProfiles(profiles);
-              },
+              onPressed: () => unawaited(
+                ref.read(profilesActionProvider.notifier).updateProfiles(),
+              ),
               tooltip: context.appLocalizations.update,
             ),
             IconButtonData(
@@ -199,18 +161,6 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
       }
       return state.copyWith(expandedBundleIds: next.toList());
     });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_revealed ||
-        !widget.revealsSelected ||
-        !PageActivityScope.isActiveOf(context)) {
-      return;
-    }
-    _revealed = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _revealSelected());
   }
 
   @override
@@ -453,6 +403,14 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
     );
     return LayoutBuilder(
       builder: (context, constraints) {
+        if (!_revealed &&
+            widget.revealsSelected &&
+            PageActivityScope.isActiveOf(context)) {
+          _revealed = true;
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _revealSelected(),
+          );
+        }
         _controller ??= sheetScrollController(
           context,
           initialScrollOffset: _initialOffset(constraints.biggest),
@@ -536,7 +494,7 @@ class ProfileItem extends ConsumerWidget {
   const ProfileItem({
     super.key,
     required this.profile,
-    required this.allProfiles,
+    this.allProfiles = const [],
     required this.groupValue,
     required this.onChanged,
     this.merged = false,
@@ -571,28 +529,6 @@ class ProfileItem extends ConsumerWidget {
   Future<void> _handlePreview(BuildContext context) async {
     unawaited(
       pushNestedPage<void>(context, PreviewProfileView(profile: profile)),
-    );
-  }
-
-  Future updateProfile(WidgetRef ref) async {
-    if (profile.type != ProfileType.url && profile.type != ProfileType.bundle) {
-      return;
-    }
-    await globalState.loadingRun(() async {
-      final action = ref.read(profilesActionProvider.notifier);
-      if (profile.type == ProfileType.bundle) {
-        final failures = await action.generateBundle(profile.id, refresh: true);
-        dialogs.showFailures(failures);
-      } else {
-        await action.updateProfile(profile, showLoading: true);
-      }
-    }, tag: LoadingTag.profiles);
-  }
-
-  void _handleShowEditExtendPage(BuildContext context) {
-    showNestedExtend(
-      context,
-      builder: (context) => EditProfileView(profile: profile),
     );
   }
 
@@ -685,7 +621,7 @@ class ProfileItem extends ConsumerWidget {
         BaseNavigator.push(context, MergeProfileView(profile: profile)),
       );
     } else {
-      _handleShowEditExtendPage(context);
+      unawaited(showEditProfile(context, profile));
     }
   }
 
@@ -752,9 +688,7 @@ class ProfileItem extends ConsumerWidget {
         PopupMenuItem(
           glyph: AppGlyphs.sync,
           label: appLocalizations.sync,
-          onPressed: () {
-            updateProfile(ref);
-          },
+          onPressed: () => syncProfile(ref, profile),
         ),
       if (!isCustom)
         PopupMenuItem(
@@ -816,7 +750,7 @@ class ProfileItem extends ConsumerWidget {
     final isBundle =
         profile.type == ProfileType.bundle && profile.bundle != null;
     return ContextMenuRegion(
-      menuItems: isUpdating ? null : _menuItems(context, ref),
+      menuBuilder: isUpdating ? null : (context) => _menuItems(context, ref),
       child: Card(
         enterActionsOnRight: true,
         radius: AppCorner.xl,
