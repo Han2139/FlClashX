@@ -158,7 +158,25 @@ abstract class CargoBuild : DefaultTask() {
         abis.get().forEach { (triple, abi, clangPrefix) ->
             val underscored = triple.replace('-', '_')
             val dist = temporaryDir.resolve("dist/$abi")
-            val clang = bin.resolve("$clangPrefix$api-clang").path
+            val isWin = System.getProperty("os.name").startsWith("Windows")
+            val clang = if (isWin && bin.resolve("$clangPrefix$api-clang.exe").isFile) {
+                bin.resolve("$clangPrefix$api-clang.exe").path
+            } else {
+                bin.resolve("$clangPrefix$api-clang${if (isWin) ".cmd" else ""}").path
+            }
+            val clangxx = if (isWin && bin.resolve("$clangPrefix$api-clang++.exe").isFile) {
+                bin.resolve("$clangPrefix$api-clang++.exe").path
+            } else {
+                bin.resolve("$clangPrefix$api-clang++${if (isWin) ".cmd" else ""}").path
+            }
+            val llvmAr = bin.resolve("llvm-ar${if (isWin) ".exe" else ""}").path
+            val clangResourceDirArg = if (isWin) {
+                val libclangDir = System.getenv("LIBCLANG_PATH")?.takeIf { it.isNotEmpty() }
+                val clangVerDir = libclangDir?.let { File(it).parentFile?.resolve("lib/clang")?.listFiles()?.filter(File::isDirectory)?.maxByOrNull { d -> d.name } }
+                clangVerDir?.let { " -resource-dir=${it.path.replace('\\', '/')}" }.orEmpty()
+            } else {
+                ""
+            }
             // boring-sys assembles its own Android CMake arguments, which recent CMake rejects at link time,
             // and it honours a toolchain file instead.
             val toolchain = temporaryDir.resolve("$abi.toolchain.cmake")
@@ -175,14 +193,17 @@ abstract class CargoBuild : DefaultTask() {
                 environment("ANDROID_NDK_HOME", ndk.path)
                 environment("ANDROID_NDK_ROOT", ndk.path)
                 environment("CC_$underscored", clang)
-                environment("CXX_$underscored", "$clang++")
-                environment("AR_$underscored", bin.resolve("llvm-ar").path)
+                environment("CXX_$underscored", clangxx)
+                environment("AR_$underscored", llvmAr)
                 environment("CARGO_TARGET_${underscored.uppercase()}_LINKER", clang)
                 environment("CMAKE_TOOLCHAIN_FILE_$underscored", toolchain.path)
+                if (isWin) {
+                    environment("CMAKE_GENERATOR", "Ninja")
+                }
                 // bindgen runs the host's libclang, which does not know the NDK sysroot.
                 environment(
                     "BINDGEN_EXTRA_CLANG_ARGS_$underscored",
-                    "--sysroot=${host.resolve("sysroot").path} --target=$clangPrefix$api",
+                    "--sysroot=${host.resolve("sysroot").path.replace('\\', '/')} --target=$clangPrefix$api$clangResourceDirArg",
                 )
                 // The APK ships no libc++_shared.so for boring-sys to load.
                 environment("BORING_BSSL_RUST_CPPLIB", "c++_static")

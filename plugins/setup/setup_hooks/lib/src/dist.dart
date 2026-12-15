@@ -48,10 +48,13 @@ Future<Dist> runDist({
       infoPlist: macos ? writeInfoPlist(rootDir, config.coreBundleId) : null,
     ),
     workingDirectory: p.join(rootDir, config.concordDir),
-    environment: distEnvironment(
-      config,
-      sdkRoot: macos ? macosSdkRoot() : null,
-    ),
+    environment: {
+      ...distEnvironment(
+        config,
+        sdkRoot: macos ? macosSdkRoot() : null,
+      ),
+      ..._windowsSdkEnvironment(target),
+    },
   );
   return Dist(out, DistManifest.read(p.join(out, 'dist.json')));
 }
@@ -86,6 +89,112 @@ Map<String, String> distEnvironment(BuildConfig config, {String? sdkRoot}) => {
     'MACOSX_DEPLOYMENT_TARGET': macosDeploymentTarget,
   },
 };
+
+Map<String, String> _windowsSdkEnvironment(Target target) {
+  if (target.os != OS.windows) return const {};
+  final existingDir = Platform.environment['WindowsSdkDir'];
+  final existingVer = Platform.environment['WindowsSDKVersion'];
+  if (existingDir != null &&
+      existingDir.isNotEmpty &&
+      existingVer != null &&
+      existingVer.isNotEmpty) {
+    return const {};
+  }
+  final arch = target.architecture == Architecture.arm64 ? 'arm64' : 'x64';
+  final programFilesCandidates = <String>{
+    if (Platform.environment['ProgramFiles(x86)'] case final dir?
+        when dir.isNotEmpty)
+      dir,
+    if (Platform.environment['SYSTEMDRIVE'] case final drive?
+        when drive.isNotEmpty)
+      '$drive\\Program Files (x86)',
+    r'C:\Program Files (x86)',
+  };
+  for (final pf in programFilesCandidates) {
+    final kitsRoot = '$pf\\Windows Kits\\10';
+    final includeDir = Directory('$kitsRoot\\Include');
+    if (!includeDir.existsSync()) continue;
+    final versions = <List<int>>[];
+    for (final entry in includeDir.listSync()) {
+      if (entry is! Directory) continue;
+      final name = entry.path.split(Platform.pathSeparator).last;
+      final parts = name.split('.');
+      if (parts.length != 4) continue;
+      final parsed = [for (final part in parts) int.tryParse(part)];
+      if (parsed.any((v) => v == null)) continue;
+      final hasUcrt = File(
+        '$kitsRoot\\Include\\$name\\ucrt\\stdio.h',
+      ).existsSync();
+      final hasShared = File(
+        '$kitsRoot\\Include\\$name\\shared\\sdkddkver.h',
+      ).existsSync();
+      final hasUm = File(
+        '$kitsRoot\\Include\\$name\\um\\Windows.h',
+      ).existsSync();
+      final hasLib = File(
+        '$kitsRoot\\Lib\\$name\\um\\$arch\\kernel32.lib',
+      ).existsSync();
+      if (hasUcrt && hasShared && hasUm && hasLib) {
+        versions.add(parsed.cast<int>());
+      }
+    }
+    if (versions.isEmpty) continue;
+    versions.sort((a, b) {
+      for (var i = 0; i < 4; i++) {
+        final cmp = a[i].compareTo(b[i]);
+        if (cmp != 0) return cmp;
+      }
+      return 0;
+    });
+    final best = versions.last.join('.');
+    final libclang = _findWindowsLibclangDir();
+    final bindgenArgs = <String>[
+      if (libclang != null) ...?_clangResourceDirArgs(libclang),
+      '-isystem',
+      '$kitsRoot\\Include\\$best\\ucrt',
+      '-isystem',
+      '$kitsRoot\\Include\\$best\\shared',
+      '-isystem',
+      '$kitsRoot\\Include\\$best\\um',
+    ];
+    return {
+      'WindowsSdkDir': '$kitsRoot\\',
+      'WindowsSDKVersion': '$best\\',
+      'WindowsTargetPlatformVersion': best,
+      'CMAKE_GENERATOR': 'Ninja',
+      if (libclang != null) 'LIBCLANG_PATH': libclang,
+      'BINDGEN_EXTRA_CLANG_ARGS': bindgenArgs
+          .map((arg) => arg.contains(' ') ? '"$arg"' : arg)
+          .join(' '),
+    };
+  }
+  return const {};
+}
+
+List<String>? _clangResourceDirArgs(String libclangDir) {
+  final root = Directory(libclangDir).parent;
+  final clangLib = Directory('${root.path}\\lib\\clang');
+  if (!clangLib.existsSync()) return null;
+  final versions = clangLib.listSync().whereType<Directory>().toList()
+    ..sort((a, b) => a.path.compareTo(b.path));
+  if (versions.isEmpty) return null;
+  return ['-resource-dir=${versions.last.path}'];
+}
+
+String? _findWindowsLibclangDir() {
+  final env = Platform.environment['LIBCLANG_PATH'];
+  if (env != null && env.isNotEmpty) return env;
+  for (final candidate in const [
+    r'D:\LLVM\LLVM\bin',
+    r'D:\LLVM\bin',
+    r'C:\Program Files\LLVM\bin',
+  ]) {
+    if (File('$candidate\\libclang.dll').existsSync()) {
+      return candidate;
+    }
+  }
+  return null;
+}
 
 /// Rewritten only when the bundle id changes, as the Core relinks on its time.
 String writeInfoPlist(String rootDir, String bundleId) {

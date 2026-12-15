@@ -24,8 +24,8 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
 
 env:
-  FLUTTER_VERSION: '3.50.1'
-  GO_VERSION: '1.27.4'
+  FLUTTER_VERSION: '3.50.2'
+  GO_VERSION: '1.27.3'
   NDK_VERSION: r28c
   FLUTTER_ENABLE_HCPP: 'false'
 

@@ -29,13 +29,18 @@ $env:GOFLAGS = "-buildvcs=false"
 $env:RUSTUP_HOME = "D:\Rust\rustup"
 $env:CARGO_HOME = "D:\Rust\cargo"
 
+$goBin = if (Test-Path "D:\Go1.27.3\bin\go.exe") { "D:\Go1.27.3\bin" } else { "D:\Go\bin" }
+if (Test-Path "D:\Go1.27.3\bin\go.exe") {
+    $env:GO = "D:\Go1.27.3\bin\go.exe"
+}
 $env:PATH = @(
     "D:\flutter\bin",
-    "D:\Go\bin",
+    $goBin,
     "D:\Rust\cargo\bin",
     "$env:JAVA_HOME\bin",
     "$env:ANDROID_HOME\platform-tools",
-    $env:PATH
+    $env:PATH,
+    "D:\mingw64\mingw64\bin"
 ) -join ";"
 
 # 3. Locate libclang.dll required by rquickjs bindgen for Android on Windows
@@ -95,6 +100,43 @@ try {
     New-Item -ItemType Directory -Force -Path $buildTmp | Out-Null
     $env:TEMP = $buildTmp
     $env:TMP = $buildTmp
+
+    # Build tiny .exe wrappers next to NDK clang.exe on Windows (concord-tsnet rejects .cmd wrappers, and cc-rs expects sibling clang.exe).
+    $ndkBin = "$env:ANDROID_NDK_HOME\toolchains\llvm\prebuilt\windows-x86_64\bin"
+    $gccExe = "D:\mingw64\mingw64\bin\gcc.exe"
+    if ((Test-Path $gccExe) -and (Test-Path "$ndkBin\clang.exe")) {
+        foreach ($pair in @(
+            @("aarch64-linux-android24-clang.exe", "$ndkBin\clang.exe", "--target=aarch64-linux-android24"),
+            @("aarch64-linux-android24-clang++.exe", "$ndkBin\clang++.exe", "--target=aarch64-linux-android24")
+        )) {
+            $outExe = Join-Path $ndkBin $pair[0]
+            if (-not (Test-Path $outExe)) {
+                $srcPath = Join-Path $buildTmp ($pair[0] + ".c")
+                $targetExeEsc = $pair[1].Replace("\", "\\")
+                $targetFlag = $pair[2]
+                $cCode = @"
+#include <process.h>
+#include <stdlib.h>
+#include <string.h>
+int main(int argc, char **argv) {
+    char **nargv = (char **)malloc((argc + 3) * sizeof(char *));
+    int idx = 0;
+    nargv[idx++] = "$targetExeEsc";
+    if (!(argc > 1 && strcmp(argv[1], "-cc1") == 0)) {
+        nargv[idx++] = "$targetFlag";
+    }
+    for (int i = 1; i < argc; i++) nargv[idx++] = argv[i];
+    nargv[idx] = NULL;
+    return (int)_spawnv(_P_WAIT, "$targetExeEsc", (const char *const *)nargv);
+}
+"@
+                [System.IO.File]::WriteAllText($srcPath, $cCode, [System.Text.UTF8Encoding]::new($false))
+                & $gccExe -O2 -o $outExe $srcPath
+                if ($LASTEXITCODE -ne 0) { throw "Failed to build NDK clang wrapper $outExe" }
+                Remove-Item -Force $srcPath -ErrorAction SilentlyContinue
+            }
+        }
+    }
 
     Write-Host "Building FlClashX Android arm64-v8a release APK..." -ForegroundColor Cyan
     # Match official Flutter 3.50.1 stable CI (local SDK on detached tag defaults to master, which turns on HCPP/SurfaceControl).

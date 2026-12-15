@@ -1,7 +1,8 @@
 param(
     [string]$Proxy = "",
     [switch]$InstallMissingTools,
-    [switch]$AlsoZip
+    [switch]$AlsoZip,
+    [switch]$PortableOnly
 )
 
 $ErrorActionPreference = "Stop"
@@ -42,11 +43,24 @@ $env:RUSTUP_HOME = "D:\Rust\rustup"
 $env:CARGO_HOME = "D:\Rust\cargo"
 $env:CARGO_INCREMENTAL = "0"
 
+$goBin = if (Test-Path "D:\Go1.27.3\bin\go.exe") { "D:\Go1.27.3\bin" } else { "D:\Go\bin" }
+if (Test-Path "D:\Go1.27.3\bin\go.exe") {
+    $env:GO = "D:\Go1.27.3\bin\go.exe"
+}
+if (-not $env:LIBCLANG_PATH) {
+    foreach ($dir in @("D:\LLVM\LLVM\bin", "D:\LLVM\bin", "C:\Program Files\LLVM\bin")) {
+        if (Test-Path (Join-Path $dir "libclang.dll")) {
+            $env:LIBCLANG_PATH = $dir
+            break
+        }
+    }
+}
 $env:PATH = @(
     "D:\flutter\bin",
-    "D:\Go\bin",
+    $goBin,
     "D:\Rust\cargo\bin",
-    $env:PATH
+    $env:PATH,
+    "D:\mingw64\mingw64\bin"
 ) -join ";"
 
 # 3. Verify Visual Studio C++ + CMake toolchain required by Flutter Windows
@@ -142,16 +156,19 @@ function Find-Iscc {
     return $null
 }
 
-$iscc = Find-Iscc
-if (-not $iscc) {
-    Write-Host "Inno Setup 6 (ISCC.exe) not found. Installing via winget to D:\InnoSetup6..." -ForegroundColor Yellow
-    winget install --exact --id JRSoftware.InnoSetup --scope user --location "D:\InnoSetup6" --accept-source-agreements --accept-package-agreements
+$iscc = $null
+if (-not $PortableOnly) {
     $iscc = Find-Iscc
+    if (-not $iscc) {
+        Write-Host "Inno Setup 6 (ISCC.exe) not found. Installing via winget to D:\InnoSetup6..." -ForegroundColor Yellow
+        winget install --exact --id JRSoftware.InnoSetup --scope user --location "D:\InnoSetup6" --accept-source-agreements --accept-package-agreements
+        $iscc = Find-Iscc
+    }
+    if (-not $iscc) {
+        throw "Failed to locate ISCC.exe (Inno Setup 6). Please install Inno Setup 6 or set INNO_SETUP_PATH and re-run."
+    }
+    Write-Host "Using Inno Setup compiler: $iscc" -ForegroundColor Green
 }
-if (-not $iscc) {
-    throw "Failed to locate ISCC.exe (Inno Setup 6). Please install Inno Setup 6 or set INNO_SETUP_PATH and re-run."
-}
-Write-Host "Using Inno Setup compiler: $iscc" -ForegroundColor Green
 
 # 6. Build Windows x64 Release and package .exe installer
 Push-Location $PSScriptRoot
@@ -211,72 +228,74 @@ try {
     }
 
     # Parse version from pubspec.yaml
-    $version = "0.9.5"
+    $version = "0.9.6"
     if ($pubspecText -match '(?m)^version:\s*([^\s+]+)') {
         $version = $Matches[1]
-    }
-
-    # Parse windows/packaging/exe/make_config.yaml
-    $makeConfig = @{}
-    foreach ($line in (Get-Content -Encoding UTF8 (Join-Path $PSScriptRoot "windows\packaging\exe\make_config.yaml"))) {
-        if ($line -match '^\s*([a-zA-Z0-9_]+)\s*:\s*(.+?)\s*$') {
-            $makeConfig[$Matches[1]] = $Matches[2].Trim('"', "'")
-        }
     }
 
     $distDir = Join-Path $PSScriptRoot "dist"
     New-Item -ItemType Directory -Force -Path $distDir | Out-Null
 
-    $baseName = "FlClashX-$version-windows-amd64-setup"
-    $issPath = Join-Path $distDir "$baseName.iss"
-    $templatePath = Join-Path $PSScriptRoot "windows\packaging\exe\$($makeConfig['script_template'])"
-    $template = [System.IO.File]::ReadAllText($templatePath, [System.Text.Encoding]::UTF8)
-
-    $appName = $makeConfig['app_name']
-    $vars = @{
-        "APP_ID"                      = $makeConfig['app_id']
-        "APP_NAME"                    = $appName
-        "APP_VERSION"                 = $version
-        "DISPLAY_NAME"                = $makeConfig['display_name']
-        "PUBLISHER_NAME"              = $makeConfig['publisher']
-        "PUBLISHER_URL"               = $makeConfig['publisher_url']
-        "INSTALL_DIR_NAME"            = "{autopf64}\$appName"
-        "EXECUTABLE_NAME"             = $makeConfig['executable_name']
-        "OUTPUT_BASE_FILENAME"        = $baseName
-        "SOURCE_DIR"                  = $releaseDir
-        "SETUP_ICON_FILE"             = (Join-Path $PSScriptRoot $makeConfig['setup_icon_file'])
-        "CHINESE_SIMPLIFIED_MESSAGES" = (Join-Path $PSScriptRoot "windows\packaging\exe\ChineseSimplified.isl")
-        "ARCH"                        = "x64"
-    }
-
-    $rendered = [regex]::Replace($template, '\{\{([A-Z_]+)\}\}', {
-        param($m)
-        $k = $m.Groups[1].Value
-        if (-not $vars.ContainsKey($k)) {
-            throw "inno_setup.iss uses unhandled placeholder {{$k}}"
+    if (-not $PortableOnly) {
+        # Parse windows/packaging/exe/make_config.yaml
+        $makeConfig = @{}
+        foreach ($line in (Get-Content -Encoding UTF8 (Join-Path $PSScriptRoot "windows\packaging\exe\make_config.yaml"))) {
+            if ($line -match '^\s*([a-zA-Z0-9_]+)\s*:\s*(.+?)\s*$') {
+                $makeConfig[$Matches[1]] = $Matches[2].Trim('"', "'")
+            }
         }
-        return $vars[$k]
-    })
 
-    # Write UTF-8 with BOM (required by Inno Setup for ChineseSimplified.isl / Unicode)
-    [System.IO.File]::WriteAllText($issPath, $rendered, [System.Text.UTF8Encoding]::new($true))
+        $baseName = "FlClashX-$version-windows-amd64-setup"
+        $issPath = Join-Path $distDir "$baseName.iss"
+        $templatePath = Join-Path $PSScriptRoot "windows\packaging\exe\$($makeConfig['script_template'])"
+        $template = [System.IO.File]::ReadAllText($templatePath, [System.Text.Encoding]::UTF8)
 
-    Write-Host "Packaging Windows x64 installer (.exe) with Inno Setup..." -ForegroundColor Cyan
-    & $iscc $issPath
-    $isccExit = $LASTEXITCODE
-    Remove-Item -Force $issPath -ErrorAction SilentlyContinue
-    if ($isccExit -ne 0) {
-        throw "ISCC.exe failed with exit code $isccExit"
+        $appName = $makeConfig['app_name']
+        $vars = @{
+            "APP_ID"                      = $makeConfig['app_id']
+            "APP_NAME"                    = $appName
+            "APP_VERSION"                 = $version
+            "DISPLAY_NAME"                = $makeConfig['display_name']
+            "PUBLISHER_NAME"              = $makeConfig['publisher']
+            "PUBLISHER_URL"               = $makeConfig['publisher_url']
+            "INSTALL_DIR_NAME"            = "{autopf64}\$appName"
+            "EXECUTABLE_NAME"             = $makeConfig['executable_name']
+            "OUTPUT_BASE_FILENAME"        = $baseName
+            "SOURCE_DIR"                  = $releaseDir
+            "SETUP_ICON_FILE"             = (Join-Path $PSScriptRoot $makeConfig['setup_icon_file'])
+            "CHINESE_SIMPLIFIED_MESSAGES" = (Join-Path $PSScriptRoot "windows\packaging\exe\ChineseSimplified.isl")
+            "ARCH"                        = "x64"
+        }
+
+        $rendered = [regex]::Replace($template, '\{\{([A-Z_]+)\}\}', {
+            param($m)
+            $k = $m.Groups[1].Value
+            if (-not $vars.ContainsKey($k)) {
+                throw "inno_setup.iss uses unhandled placeholder {{$k}}"
+            }
+            return $vars[$k]
+        })
+
+        # Write UTF-8 with BOM (required by Inno Setup for ChineseSimplified.isl / Unicode)
+        [System.IO.File]::WriteAllText($issPath, $rendered, [System.Text.UTF8Encoding]::new($true))
+
+        Write-Host "Packaging Windows x64 installer (.exe) with Inno Setup..." -ForegroundColor Cyan
+        & $iscc $issPath
+        $isccExit = $LASTEXITCODE
+        Remove-Item -Force $issPath -ErrorAction SilentlyContinue
+        if ($isccExit -ne 0) {
+            throw "ISCC.exe failed with exit code $isccExit"
+        }
+
+        $exePath = Join-Path $distDir "$baseName.exe"
+        $exeInfo = Get-Item $exePath
+        Write-Host ""
+        Write-Host "Build succeeded!" -ForegroundColor Green
+        Write-Host ("Installer EXE: {0} ({1:N2} MB)" -f $exeInfo.FullName, ($exeInfo.Length / 1MB)) -ForegroundColor Green
     }
-
-    $exePath = Join-Path $distDir "$baseName.exe"
-    $exeInfo = Get-Item $exePath
-    Write-Host ""
-    Write-Host "Build succeeded!" -ForegroundColor Green
-    Write-Host ("Installer EXE: {0} ({1:N2} MB)" -f $exeInfo.FullName, ($exeInfo.Length / 1MB)) -ForegroundColor Green
     Write-Host "Release directory: $releaseDir" -ForegroundColor DarkGray
 
-    if ($AlsoZip) {
+    if ($AlsoZip -or $PortableOnly) {
         $zipPath = Join-Path $distDir "FlClashX-$version-windows-amd64.zip"
         if (Test-Path $zipPath) {
             Remove-Item -Force $zipPath
