@@ -1752,6 +1752,15 @@
   "bundleUsageStyleConcentric": "Concentric rings",
   "bundleExpandMembers": "Expand members",
   "bundleCollapseMembers": "Collapse members",
+  "bundleHiddenNodesDesc": "Batch select nodes to hide from this bundle",
+  "bundleHiddenNodesCount": "{count} hidden",
+  "@bundleHiddenNodesCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "serviceAddCustom": "Add custom service",
   "serviceEditCustom": "Edit custom service",
   "serviceCustomGuide": "Enter an HTTP or HTTPS URL (for example https://x.com or https://www.apple.com). The core sends a GET request through the active proxy rules: 2xx shows available with latency, 401/403/429 shows restricted, and timeouts or network errors show unavailable. Drag rows in Manage Services to pin custom sites to the dashboard card.",

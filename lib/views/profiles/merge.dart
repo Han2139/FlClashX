@@ -34,6 +34,7 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
   late var _usageStyle =
       widget.profile?.bundle?.usageStyle ?? ProfileUsageStyle.ring;
   late int? _scriptId = widget.profile?.scriptId;
+  List<String>? _bundleNodes;
   var _saving = false;
 
   int? get _id => widget.profile?.id;
@@ -48,6 +49,19 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
         if (profiles.getProfile(member.id) != null) member,
     ];
     _labelController.text = widget.profile?.label ?? _defaultLabel(profiles);
+    final profile = widget.profile;
+    if (profile != null) {
+      unawaited(_loadBundleNodes(profile));
+    }
+  }
+
+  Future<void> _loadBundleNodes(Profile profile) async {
+    final file = await profile.file;
+    final nodes = await loadProfileProxyNames(file);
+    if (!mounted) return;
+    setState(() {
+      _bundleNodes = nodes;
+    });
   }
 
   @override
@@ -164,6 +178,22 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
           .generateBundle(id, refresh: true),
       silence: false,
       title: context.appLocalizations.mergeProfile,
+    );
+    final refreshed = ref.read(profilesProvider).getProfile(id);
+    if (refreshed != null && mounted) {
+      unawaited(_loadBundleNodes(refreshed));
+    }
+  }
+
+  void _handleHideNodes(Profile current, List<Profile> profiles) {
+    showNestedSheet<void>(
+      context,
+      builder: (_) => _BundleHiddenNodesSheet(
+        profile: current,
+        members: _members,
+        allProfiles: profiles,
+        initialNodes: _bundleNodes,
+      ),
     );
   }
 
@@ -326,6 +356,18 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
     final validScriptId = scripts.any((s) => s.id == _scriptId)
         ? _scriptId
         : null;
+    final hiddenProxies = ref
+        .watch(
+          proxiesStyleSettingProvider.select(
+            (state) => SelectValue(state.hiddenProxies),
+          ),
+        )
+        .value;
+    final hiddenInBundleCount = switch (_bundleNodes) {
+      final nodes? when hiddenProxies.isNotEmpty =>
+        nodes.where(hiddenProxies.toSet().contains).length,
+      _ => 0,
+    };
 
     return Scaffold(
       title: l10n.mergeProfile,
@@ -492,6 +534,32 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
                     },
                     onChanged: (value) => setState(() => _usageStyle = value),
                   ),
+                  if (current != null)
+                    ListItem(
+                      title: Text(l10n.hideProxy),
+                      subtitle: Text(l10n.bundleHiddenNodesDesc),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 6,
+                        children: [
+                          if (hiddenInBundleCount > 0)
+                            Text(
+                              l10n.bundleHiddenNodesCount(hiddenInBundleCount),
+                              style: AppTextStyle.footnote
+                                  .of(context)
+                                  .copyWith(
+                                    color: context.colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          GlyphIcon(
+                            AppGlyphs.chevronForward,
+                            size: 16,
+                            color: context.colorScheme.onSurfaceVariant,
+                          ),
+                        ],
+                      ),
+                      onTap: () => _handleHideNodes(current, profiles),
+                    ),
                   if (scripts.isNotEmpty)
                     ListItem<int?>.options(
                       title: Text(l10n.script),
@@ -512,6 +580,310 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
           ),
         ],
       ),
+    );
+  }
+}
+
+String _memberPrefixToken(BundleMember member, Profile? target) {
+  final raw =
+      member.prefix ?? (target != null ? bundlePrefixOf(target.realLabel) : '');
+  final sanitized = raw
+      .replaceAll(RegExp(r'[\r\n\t]+'), ' ')
+      .replaceAll(',', '，')
+      .trim();
+  if (sanitized.isEmpty) {
+    return '';
+  }
+  return '[ $sanitized ] - ';
+}
+
+typedef _MemberFilterOption = ({String label, String token, int count});
+
+class _BundleHiddenNodesSheet extends ConsumerStatefulWidget {
+  const _BundleHiddenNodesSheet({
+    required this.profile,
+    required this.members,
+    required this.allProfiles,
+    this.initialNodes,
+  });
+
+  final Profile profile;
+  final List<BundleMember> members;
+  final List<Profile> allProfiles;
+  final List<String>? initialNodes;
+
+  @override
+  ConsumerState<_BundleHiddenNodesSheet> createState() =>
+      _BundleHiddenNodesSheetState();
+}
+
+class _BundleHiddenNodesSheetState
+    extends ConsumerState<_BundleHiddenNodesSheet> {
+  List<String>? _nodes;
+  late Set<String> _hidden;
+  var _query = SearchQuery('');
+  String? _selectedMemberToken;
+
+  @override
+  void initState() {
+    super.initState();
+    _nodes = widget.initialNodes;
+    _hidden = ref.read(proxiesStyleSettingProvider).hiddenProxies.toSet();
+    if (_nodes == null) {
+      unawaited(_load());
+    }
+  }
+
+  Future<void> _load() async {
+    final file = await widget.profile.file;
+    final nodes = await loadProfileProxyNames(file);
+    if (!mounted) return;
+    setState(() {
+      _nodes = nodes;
+    });
+  }
+
+  List<_MemberFilterOption> _buildMemberOptions(List<String> nodes) {
+    final options = <_MemberFilterOption>[];
+    final seenTokens = <String>{};
+    for (final member in widget.members) {
+      final target = widget.allProfiles.getProfile(member.id);
+      final label = (target?.realLabel ?? member.prefix ?? '').trim();
+      final token = _memberPrefixToken(member, target);
+      if (label.isEmpty || token.isEmpty || !seenTokens.add(token)) {
+        continue;
+      }
+      var count = 0;
+      for (final node in nodes) {
+        if (node.startsWith(token)) {
+          count++;
+        }
+      }
+      if (count > 0) {
+        options.add((label: label, token: token, count: count));
+      }
+    }
+    return options;
+  }
+
+  void _toggleNode(String name, bool hidden) {
+    setState(() {
+      if (hidden) {
+        _hidden.add(name);
+      } else {
+        _hidden.remove(name);
+      }
+    });
+  }
+
+  void _setVisibleHidden(List<String> visible, bool hidden) {
+    if (visible.isEmpty) return;
+    setState(() {
+      if (hidden) {
+        _hidden.addAll(visible);
+      } else {
+        _hidden.removeAll(visible);
+      }
+    });
+  }
+
+  void _handleSave() {
+    final nodes = _nodes;
+    if (nodes != null) {
+      final bundleSet = nodes.toSet();
+      ref.read(proxiesStyleSettingProvider.notifier).update((state) {
+        final preserved = [
+          for (final name in state.hiddenProxies)
+            if (!bundleSet.contains(name)) name,
+        ];
+        final newlyHidden = [
+          for (final name in nodes)
+            if (_hidden.contains(name)) name,
+        ];
+        return state.copyWith(hiddenProxies: [...preserved, ...newlyHidden]);
+      });
+    }
+    Navigator.of(context).pop();
+  }
+
+  Widget _buildFilterChip({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final colorScheme = context.colorScheme;
+    return PressRegion(
+      onTap: onTap,
+      shape: AppShape.full,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: selected
+              ? colorScheme.primary.opacity15
+              : context.raisedSurfaceLevel.colorOf(colorScheme),
+          shape: AppShape.full,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Text(
+            label,
+            maxLines: 1,
+            style: AppTextStyle.footnote
+                .of(context, emphasized: selected)
+                .copyWith(
+                  color: selected
+                      ? colorScheme.primary
+                      : colorScheme.onSurfaceVariant,
+                ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.appLocalizations;
+    final nodes = _nodes;
+    final memberOptions = nodes == null
+        ? const <_MemberFilterOption>[]
+        : _buildMemberOptions(nodes);
+    final activeToken =
+        memberOptions.any((item) => item.token == _selectedMemberToken)
+        ? _selectedMemberToken
+        : null;
+    final filtered = nodes == null
+        ? const <String>[]
+        : [
+            for (final name in nodes)
+              if (activeToken == null || name.startsWith(activeToken)) name,
+          ].whereMatches(_query, (name) => [name]).toList();
+    final hiddenVisibleCount = filtered.where(_hidden.contains).length;
+    final allVisibleHidden =
+        filtered.isNotEmpty && hiddenVisibleCount == filtered.length;
+    final anyVisibleHidden = hiddenVisibleCount > 0;
+
+    return Scaffold(
+      title: l10n.hideProxy,
+      searchState: AppBarSearchState(
+        onSearch: (query) {
+          setState(() {
+            _query = SearchQuery(query);
+          });
+        },
+      ),
+      confirmationAction: IconButtonData(
+        glyph: AppGlyphs.check,
+        tooltip: l10n.save,
+        onPressed: nodes == null ? null : _handleSave,
+      ),
+      body: nodes == null
+          ? const Center(child: ActivityIndicator(size: 28))
+          : Builder(
+              builder: (context) => Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(height: context.contentTopPadding),
+                  if (memberOptions.length > 1)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: context.listInsets.page(),
+                        child: Row(
+                          spacing: 8,
+                          children: [
+                            _buildFilterChip(
+                              label: '${l10n.connectionsAll} (${nodes.length})',
+                              selected: activeToken == null,
+                              onTap: () =>
+                                  setState(() => _selectedMemberToken = null),
+                            ),
+                            for (final option in memberOptions)
+                              _buildFilterChip(
+                                label: '${option.label} (${option.count})',
+                                selected: activeToken == option.token,
+                                onTap: () => setState(
+                                  () => _selectedMemberToken = option.token,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  Padding(
+                    padding: context.listInsets.page(bottom: 10),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${l10n.bundleHiddenNodesCount(hiddenVisibleCount)} / ${filtered.length}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTextStyle.footnote
+                                .of(context)
+                                .copyWith(
+                                  color: context.colorScheme.onSurfaceVariant,
+                                ),
+                          ),
+                        ),
+                        TonalButton(
+                          size: TonalButtonSize.compact,
+                          label: l10n.selectAll,
+                          onPressed: allVisibleHidden || filtered.isEmpty
+                              ? null
+                              : () => _setVisibleHidden(filtered, true),
+                        ),
+                        TonalButton(
+                          size: TonalButtonSize.compact,
+                          label: l10n.cancelSelectAll,
+                          onPressed: !anyVisibleHidden
+                              ? null
+                              : () => _setVisibleHidden(filtered, false),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Expanded(
+                    child: NullStatusSwitcher(
+                      isEmpty: filtered.isEmpty,
+                      isSearching: _query.isNotEmpty,
+                      nullStatus: NullStatus(
+                        illustration: NullStatusIllustration.proxies,
+                        label: l10n.nullTip(l10n.proxies),
+                      ),
+                      child: ListView.builder(
+                        padding: context.listInsets.page(
+                          bottom: 32 + context.bottomInset,
+                        ),
+                        itemCount: filtered.length,
+                        itemBuilder: (context, index) {
+                          final name = filtered[index];
+                          final isHidden = _hidden.contains(name);
+                          return ItemPositionProvider(
+                            position: ItemPosition.get(index, filtered.length),
+                            child: DecorationListItem(
+                              key: ValueKey(name),
+                              title: EmojiText(
+                                name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: Checkbox(
+                                value: isHidden,
+                                onChanged: (value) =>
+                                    _toggleNode(name, value ?? false),
+                              ),
+                              onPressed: () => _toggleNode(name, !isHidden),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
     );
   }
 }

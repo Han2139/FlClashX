@@ -833,7 +833,7 @@ class _BundleProfileBody extends StatelessWidget {
 
   TextStyle _trafficStyle(BuildContext context, SubscriptionInfo info) {
     final expired = info.expireDate?.isBeforeNow ?? false;
-    final base = AppTextStyle.caption1.of(context);
+    final base = AppTextStyle.caption1.of(context).toTabular;
     return expired
         ? base.copyWith(color: context.colorScheme.error)
         : base.toLighter;
@@ -1092,20 +1092,31 @@ class _BundleProfileBody extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            spacing: 8,
-            children: [
-              Expanded(
-                child: ChipTitle(
-                  title: profile.realLabel,
-                  style: AppTextStyle.headline.of(context),
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 24),
+            child: Row(
+              spacing: 8,
+              children: [
+                Expanded(
+                  child: ChipTitle(
+                    title: profile.realLabel,
+                    style: AppTextStyle.headline.of(context),
+                  ),
                 ),
-              ),
-              if (isUpdating)
-                const ActivityIndicator(key: ValueKey('updating'), size: 22)
-              else if (isSelected)
-                const SelectionBadge(size: 24),
-            ],
+                if (isUpdating)
+                  const SizedBox.square(
+                    dimension: 24,
+                    child: Center(
+                      child: ActivityIndicator(
+                        key: ValueKey('updating'),
+                        size: 22,
+                      ),
+                    ),
+                  )
+                else if (isSelected)
+                  const SelectionBadge(size: 24),
+              ],
+            ),
           ),
           if (usages.isNotEmpty) ...[
             const SizedBox(height: 12),
@@ -1125,7 +1136,9 @@ class _BundleProfileBody extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 10),
-          Row(
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 22),
+            child: Row(
             spacing: 8,
             children: [
               Expanded(
@@ -1183,6 +1196,7 @@ class _BundleProfileBody extends StatelessWidget {
                   ),
                 ),
             ],
+          ),
           ),
         ],
       ),

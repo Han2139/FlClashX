@@ -4926,6 +4926,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get bundleCollapseMembers => '收起成员订阅';
 
   @override
+  String get bundleHiddenNodesDesc => '批量选择需要隐藏的节点';
+
+  @override
+  String bundleHiddenNodesCount(int count) {
+    return '已隐藏 $count 个';
+  }
+
+  @override
   String get serviceAddCustom => '添加自定义服务';
 
   @override

@@ -1509,6 +1509,8 @@
   "bundleUsageStyleConcentric": "同心环",
   "bundleExpandMembers": "展开成员订阅",
   "bundleCollapseMembers": "收起成员订阅",
+  "bundleHiddenNodesDesc": "批量选择需要隐藏的节点",
+  "bundleHiddenNodesCount": "已隐藏 {count} 个",
   "serviceAddCustom": "添加自定义服务",
   "serviceEditCustom": "编辑自定义服务",
   "serviceCustomGuide": "填写要测试的 HTTP/HTTPS 网址（如 https://x.com 或 https://www.apple.com）。核心会按当前代理分流规则发起 GET 请求：返回 2xx 显示绿色与延迟，401/403/429 显示受限，超时或无法连通显示异常。添加后可长按拖动到顶部，即可直接显示在仪表盘卡片中。",

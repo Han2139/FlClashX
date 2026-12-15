@@ -5200,6 +5200,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get bundleCollapseMembers => 'Collapse members';
 
   @override
+  String get bundleHiddenNodesDesc =>
+      'Batch select nodes to hide from this bundle';
+
+  @override
+  String bundleHiddenNodesCount(int count) {
+    return '$count hidden';
+  }
+
+  @override
   String get serviceAddCustom => 'Add custom service';
 
   @override

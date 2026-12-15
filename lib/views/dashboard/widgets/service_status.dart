@@ -633,9 +633,7 @@ class _ServiceBadge extends StatelessWidget {
                     fontSize: size * 0.44,
                     fontWeight: FontWeight.w700,
                     height: 1,
-                    color: enabled
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant.opacity38,
+                    color: fgColor,
                   ),
                 ),
         ),

@@ -934,3 +934,39 @@ List<Map<String, Object?>> _mapItems(Object? value) {
 }
 
 String _stringValue(Object? value) => value is String ? value : '';
+
+/// Extracts deduplicated proxy names in order from a Clash YAML profile string.
+List<String> extractProfileProxyNames(String yamlText) {
+  if (yamlText.trim().isEmpty) return const [];
+  final Object? doc;
+  try {
+    doc = loadYaml(yamlText);
+  } catch (_) {
+    return const [];
+  }
+  if (doc is! YamlMap) return const [];
+  final proxies = doc['proxies'];
+  if (proxies is! YamlList) return const [];
+  final names = <String>[];
+  final seen = <String>{};
+  for (final item in proxies) {
+    if (item is! YamlMap) continue;
+    final raw = item['name'];
+    if (raw is! String) continue;
+    final name = raw.trim();
+    if (name.isEmpty || !seen.add(name)) continue;
+    names.add(name);
+  }
+  return names;
+}
+
+/// Reads deduplicated proxy names from a profile YAML file on disk.
+Future<List<String>> loadProfileProxyNames(File file) async {
+  if (!await file.exists()) return const [];
+  try {
+    final text = await file.readAsString();
+    return extractProfileProxyNames(text);
+  } catch (_) {
+    return const [];
+  }
+}

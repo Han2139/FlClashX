@@ -128,4 +128,24 @@ rules:
     expect(groups.single['name'], 'Proxy');
     expect((parsed['rules'] as YamlList).single, 'MATCH,Proxy');
   });
+
+  test('extractProfileProxyNames returns deduplicated names in order', () {
+    const yaml = '''
+proxies:
+  - name: "[ SubA ] - HK-01"
+    type: ss
+  - name: "[ SubA ] - JP-01"
+    type: vmess
+  - name: "[ SubA ] - HK-01"
+    type: ss
+  - name: "   "
+    type: ss
+''';
+    expect(
+      extractProfileProxyNames(yaml),
+      ['[ SubA ] - HK-01', '[ SubA ] - JP-01'],
+    );
+    expect(extractProfileProxyNames(''), isEmpty);
+    expect(extractProfileProxyNames('not: [valid'), isEmpty);
+  });
 }
