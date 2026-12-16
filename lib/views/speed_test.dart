@@ -624,14 +624,14 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView> {
         ListItem(
           leading: const GlyphIcon(AppGlyphs.target),
           title: Text(l10n.speedTestRouteTarget),
-          subtitle: Text(_proxyLabel(context, groups)),
+          subtitle: EmojiText(_proxyLabel(context, groups)),
           trailing: _testing ? null : const GlyphIcon(AppGlyphs.chevronForward),
           onTap: _testing || !isStart ? null : _openProxyPicker,
         ),
         ListItem(
           leading: const GlyphIcon(AppGlyphs.connections),
           title: Text(l10n.outboundIp),
-          subtitle: Text(
+          subtitle: EmojiText(
             _probing && exitIp.isEmpty
                 ? l10n.loading
                 : exitIp.isEmpty
@@ -650,7 +650,7 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView> {
         ListItem(
           leading: const GlyphIcon(AppGlyphs.proxies),
           title: Text(l10n.speedTestOutboundChain),
-          subtitle: Text(
+          subtitle: EmojiText(
             ruleText.isEmpty ? routeText : '$routeText ($ruleText)',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -659,7 +659,7 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView> {
         ListItem(
           leading: const GlyphIcon(AppGlyphs.radar),
           title: Text(l10n.speedTestServer),
-          subtitle: Text(
+          subtitle: EmojiText(
             _probing && info?.server == null ? l10n.loading : serverText,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -1013,7 +1013,7 @@ class _SpeedTestHistorySheet extends StatelessWidget {
                               .of(context, emphasized: true)
                               .toTabular,
                         ),
-                        subtitle: Text(
+                        subtitle: EmojiText(
                           [
                             _formatTime(record.time),
                             if (record.proxy.isNotEmpty) record.proxy,
