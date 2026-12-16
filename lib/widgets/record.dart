@@ -52,11 +52,43 @@ class RecordLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TonalChip(
-      label: label,
-      color: tone.labelContainerColor(context),
-      foregroundColor: tone.labelColor(context),
+    final onPressed = this.onPressed;
+    final bg = tone.labelContainerColor(context);
+    final fg = tone.labelColor(context);
+    final emojiFont = EmojiFont.of(context);
+    if (emojiFont == null || emojiFont.pattern.allMatches(label).isEmpty) {
+      return TonalChip(
+        label: label,
+        color: bg,
+        foregroundColor: fg,
+        onPressed: onPressed,
+      );
+    }
+    final style = AppTextStyle.caption1
+        .of(context, emphasized: true)
+        .copyWith(color: fg);
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      child: EmojiText(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      ),
+    );
+    if (onPressed == null) {
+      return DecoratedBox(
+        decoration: ShapeDecoration(color: bg, shape: AppShape.sm),
+        child: content,
+      );
+    }
+    return PressSurface(
+      fill: bg,
+      shape: AppShape.sm,
+      inkColor: fg,
+      childFills: true,
       onPressed: onPressed,
+      child: content,
     );
   }
 }
@@ -94,7 +126,7 @@ class DetailRow extends StatelessWidget {
     required this.title,
     required String value,
     bool copyable = false,
-  }) : value = Text(value),
+  }) : value = EmojiText(value),
        copyText = copyable ? value : null,
        leading = null,
        _stacked = false;
@@ -107,7 +139,7 @@ class DetailRow extends StatelessWidget {
     required String value,
     bool copyable = false,
     this.leading,
-  }) : value = Text(value, maxLines: 3, overflow: TextOverflow.ellipsis),
+  }) : value = EmojiText(value, maxLines: 3, overflow: TextOverflow.ellipsis),
        copyText = copyable ? value : null,
        _stacked = true;
 

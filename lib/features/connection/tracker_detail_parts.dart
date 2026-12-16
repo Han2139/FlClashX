@@ -75,7 +75,7 @@ class TrackerRailRow extends StatelessWidget {
         onPressed: onPressed,
         contentPadding: opens ? ListItem.chevronPaddingOf(context) : null,
         leading: const SizedBox(width: listLeadingSlotWidth),
-        title: Text(
+        title: EmojiText(
           title,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,

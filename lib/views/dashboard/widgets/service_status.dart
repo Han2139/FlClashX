@@ -530,7 +530,7 @@ class _OutboundIpLine extends StatelessWidget {
           Flexible(child: SkeletonText(width: 88, style: style))
         else if (fallback != null)
           Flexible(
-            child: Text(
+            child: EmojiText(
               fallback,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,

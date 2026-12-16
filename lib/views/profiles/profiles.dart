@@ -1422,7 +1422,7 @@ class _ReorderableProfilesSheetState
             start: context.listInsets.leading,
           ),
           trailing: SortHandle(index: index),
-          title: Text(profile.realLabel),
+          title: EmojiText(profile.realLabel),
         ),
       ),
     );
