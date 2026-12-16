@@ -78,6 +78,11 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
         label: appLocalizations.edit,
         onPressed: () => _handleToEditor(script),
       ),
+      PopupMenuItem(
+        glyph: AppGlyphs.profiles,
+        label: appLocalizations.scriptBatchApply,
+        onPressed: () => _handleBatchApply(script),
+      ),
       if (script.url != null) ...[
         PopupMenuItem(
           glyph: AppGlyphs.link,
@@ -99,8 +104,31 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
     ];
   }
 
+  void _handleBatchApply(Script script) {
+    showNestedSheet<void>(
+      context,
+      builder: (_) => _BatchApplyScriptSheet(script: script),
+    );
+  }
+
   Widget _buildItem(List<Script> scripts, int index) {
     final script = scripts[index];
+    final l10n = context.appLocalizations;
+    final appliedCount = ref.watch(
+      profilesProvider.select(
+        (profiles) => profiles
+            .where(
+              (profile) =>
+                  profile.type != ProfileType.custom &&
+                  profile.scriptId == script.id,
+            )
+            .length,
+      ),
+    );
+    final sourceLabel = script.url != null ? l10n.remote : l10n.local;
+    final subtitleText = appliedCount > 0
+        ? '$sourceLabel · ${l10n.scriptAppliedProfilesCount(appliedCount)}'
+        : sourceLabel;
     return SortableItem(
       key: ValueKey(script.id),
       index: index,
@@ -123,12 +151,15 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
               overflow: TextOverflow.ellipsis,
             ),
             subtitle: Text(
-              script.url != null
-                  ? context.appLocalizations.remote
-                  : context.appLocalizations.local,
+              subtitleText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: context.listCaptionStyle,
             ),
-            trailing: _ScriptTrailing(script: script),
+            trailing: _ScriptTrailing(
+              script: script,
+              onBatchApply: () => _handleBatchApply(script),
+            ),
             onPressed: () {
               _handleToEditor(script);
             },
@@ -321,9 +352,10 @@ class _ScriptsViewState extends ConsumerState<ScriptsView> {
 }
 
 class _ScriptTrailing extends ConsumerWidget {
-  const _ScriptTrailing({required this.script});
+  const _ScriptTrailing({required this.script, required this.onBatchApply});
 
   final Script script;
+  final VoidCallback onBatchApply;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -331,20 +363,203 @@ class _ScriptTrailing extends ConsumerWidget {
     // Inset here, not in the row, so the sort handle that replaces it sits flush.
     return Padding(
       padding: EdgeInsetsDirectional.only(end: context.listInsets.trailing),
-      child: AnimatedSwitcher(
-        duration: context.motionDuration(commonDuration),
-        layoutBuilder: (current, previous) => Stack(
-          alignment: AlignmentDirectional.centerEnd,
-          children: [...previous, ?current],
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          AnimatedSwitcher(
+            duration: context.motionDuration(commonDuration),
+            layoutBuilder: (current, previous) => Stack(
+              alignment: AlignmentDirectional.centerEnd,
+              children: [...previous, ?current],
+            ),
+            child: isUpdating
+                ? const ActivityIndicator(key: ValueKey('loading'), size: 24)
+                : LastUpdateTimeText(
+                    key: const ValueKey('time'),
+                    lastUpdateDate: script.lastUpdateTime,
+                    compact: true,
+                    style: context.listCaptionStyle,
+                  ),
+          ),
+          IconButton(
+            tooltip: context.appLocalizations.scriptBatchApply,
+            onPressed: isUpdating ? null : onBatchApply,
+            icon: const GlyphIcon(AppGlyphs.profiles, size: 18),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BatchApplyScriptSheet extends ConsumerStatefulWidget {
+  const _BatchApplyScriptSheet({required this.script});
+
+  final Script script;
+
+  @override
+  ConsumerState<_BatchApplyScriptSheet> createState() =>
+      _BatchApplyScriptSheetState();
+}
+
+class _BatchApplyScriptSheetState
+    extends ConsumerState<_BatchApplyScriptSheet> {
+  late Set<int> _selectedIds;
+
+  @override
+  void initState() {
+    super.initState();
+    final profiles = ref.read(profilesProvider);
+    _selectedIds = {
+      for (final profile in profiles)
+        if (profile.type != ProfileType.custom &&
+            profile.scriptId == widget.script.id)
+          profile.id,
+    };
+  }
+
+  String _profileTypeLabel(BuildContext context, ProfileType type) {
+    final l10n = context.appLocalizations;
+    return switch (type) {
+      ProfileType.url => l10n.remote,
+      ProfileType.file => l10n.local,
+      ProfileType.bundle => l10n.merged,
+      ProfileType.custom => l10n.custom,
+    };
+  }
+
+  void _toggle(int profileId, bool selected) {
+    setState(() {
+      if (selected) {
+        _selectedIds.add(profileId);
+      } else {
+        _selectedIds.remove(profileId);
+      }
+    });
+  }
+
+  void _handleSave() {
+    ref
+        .read(scriptsActionProvider.notifier)
+        .applyToProfiles(widget.script.id, _selectedIds);
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.appLocalizations;
+    final scripts = ref.watch(scriptsProvider).value ?? const <Script>[];
+    final scriptLabels = {
+      for (final item in scripts) item.id: item.label,
+    };
+    final profiles = [
+      for (final profile in ref.watch(profilesProvider))
+        if (profile.type != ProfileType.custom) profile,
+    ];
+    final eligibleIds = {for (final profile in profiles) profile.id};
+    final selectedCount = _selectedIds.intersection(eligibleIds).length;
+    final allSelected =
+        profiles.isNotEmpty && selectedCount == profiles.length;
+
+    return Scaffold(
+      title: '${l10n.scriptBatchApply} · ${widget.script.label}',
+      confirmationAction: IconButtonData(
+        glyph: AppGlyphs.check,
+        tooltip: l10n.save,
+        onPressed: profiles.isEmpty ? null : _handleSave,
+      ),
+      body: NullStatusSwitcher(
+        isEmpty: profiles.isEmpty,
+        nullStatus: NullStatus(
+          illustration: NullStatusIllustration.profile,
+          label: l10n.nullTip(l10n.profiles),
         ),
-        child: isUpdating
-            ? const ActivityIndicator(key: ValueKey('loading'), size: 24)
-            : LastUpdateTimeText(
-                key: const ValueKey('time'),
-                lastUpdateDate: script.lastUpdateTime,
-                compact: true,
-                style: context.listCaptionStyle,
+        child: Builder(
+          builder: (context) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(height: context.contentTopPadding),
+              Padding(
+                padding: context.listInsets.page(bottom: 10),
+                child: Row(
+                  spacing: 8,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${l10n.scriptAppliedProfilesCount(selectedCount)} / ${profiles.length}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyle.footnote
+                            .of(context)
+                            .copyWith(
+                              color: context.colorScheme.onSurfaceVariant,
+                            ),
+                      ),
+                    ),
+                    TonalButton(
+                      size: TonalButtonSize.compact,
+                      label: l10n.selectAll,
+                      onPressed: allSelected
+                          ? null
+                          : () => setState(() => _selectedIds = {...eligibleIds}),
+                    ),
+                    TonalButton(
+                      size: TonalButtonSize.compact,
+                      label: l10n.cancelSelectAll,
+                      onPressed: selectedCount == 0
+                          ? null
+                          : () => setState(() => _selectedIds.clear()),
+                    ),
+                  ],
+                ),
               ),
+              Expanded(
+                child: ListView.builder(
+                  padding: context.listInsets.page(
+                    bottom: 32 + context.bottomInset,
+                  ),
+                  itemCount: profiles.length,
+                  itemBuilder: (context, index) {
+                    final profile = profiles[index];
+                    final selected = _selectedIds.contains(profile.id);
+                    final otherScriptName =
+                        profile.scriptId != null &&
+                            profile.scriptId != widget.script.id
+                        ? scriptLabels[profile.scriptId]
+                        : null;
+                    final subtitle = otherScriptName != null
+                        ? l10n.scriptCurrentScript(otherScriptName)
+                        : _profileTypeLabel(context, profile.type);
+                    return ItemPositionProvider(
+                      position: ItemPosition.get(index, profiles.length),
+                      child: DecorationListItem(
+                        key: ValueKey(profile.id),
+                        title: EmojiText(
+                          profile.realLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.listCaptionStyle,
+                        ),
+                        trailing: Checkbox(
+                          value: selected,
+                          onChanged: (value) =>
+                              _toggle(profile.id, value ?? false),
+                        ),
+                        onPressed: () => _toggle(profile.id, !selected),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

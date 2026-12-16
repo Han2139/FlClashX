@@ -4,6 +4,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
+import 'app.dart';
 import 'config.dart';
 import 'core.dart';
 import 'route_state.dart';
@@ -62,6 +63,28 @@ class CustomServiceStatus extends _$CustomServiceStatus
       value.status == ServiceProbeStatus.timeout ||
       value.status == ServiceProbeStatus.failed;
 
+  List<String> _resolveHostsChains(List<String> hosts) {
+    final normalized = [
+      for (final h in hosts)
+        if (h.trim().isNotEmpty) h.trim().toLowerCase(),
+    ];
+    if (normalized.isEmpty) return const [];
+    final recent = ref.read(requestsProvider).recentReversed(120);
+    for (final item in recent) {
+      if (item.chains.isEmpty) continue;
+      final itemHost = item.metadata.host.trim().toLowerCase();
+      if (itemHost.isEmpty) continue;
+      for (final target in normalized) {
+        if (itemHost == target ||
+            itemHost.endsWith('.$target') ||
+            target.endsWith('.$itemHost')) {
+          return item.chains;
+        }
+      }
+    }
+    return const [];
+  }
+
   @override
   Future<Map<CustomServiceConfig, ProbeAnswer<ServiceCheck>>> probe(
     CustomServiceConfig target,
@@ -76,6 +99,7 @@ class CustomServiceStatus extends _$CustomServiceStatus
       coreEpoch: route.coreEpoch,
       routeVersion: route.routeVersion,
       targets: [target],
+      resolveChains: _resolveHostsChains,
     );
     final check = checks[target];
     return {

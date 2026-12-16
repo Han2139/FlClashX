@@ -230,6 +230,7 @@ Future<Map<CustomServiceConfig, ServiceCheck>> checkCustomServices({
   int routeVersion = 0,
   List<CustomServiceConfig> targets = const [],
   Duration timeout = probeTimeoutDuration,
+  List<String> Function(List<String> hosts)? resolveChains,
 }) async {
   if (targets.isEmpty) return const {};
   final useProxy =
@@ -242,6 +243,7 @@ Future<Map<CustomServiceConfig, ServiceCheck>> checkCustomServices({
         timeout: timeout,
         coreEpoch: coreEpoch,
         routeVersion: routeVersion,
+        resolveChains: resolveChains,
       );
       return MapEntry(target, check);
     }),
@@ -255,6 +257,7 @@ Future<ServiceCheck> _probeCustomUrl(
   required Duration timeout,
   required int coreEpoch,
   required int routeVersion,
+  List<String> Function(List<String> hosts)? resolveChains,
 }) async {
   final uri = Uri.tryParse(rawUrl.trim());
   if (uri == null ||
@@ -291,9 +294,27 @@ Future<ServiceCheck> _probeCustomUrl(
       401 || 403 || 429 || 451 => ServiceProbeStatus.restricted,
       _ => ServiceProbeStatus.unavailable,
     };
+    final hosts = <String>[
+      uri.host,
+      for (final redirect in response.redirects)
+        if (redirect.location.host.isNotEmpty) redirect.location.host,
+    ];
+    List<String> chains;
+    if (mixedPort == null) {
+      chains = const [directOutbound];
+    } else if (resolveChains != null) {
+      chains = resolveChains(hosts);
+      if (chains.isEmpty) {
+        await Future<void>.delayed(const Duration(milliseconds: 220));
+        chains = resolveChains(hosts);
+      }
+    } else {
+      chains = const [];
+    }
     return ServiceCheck(
       status,
       delay: sw.elapsedMilliseconds > 0 ? sw.elapsedMilliseconds : 1,
+      chains: chains,
       checkedAt: DateTime.now(),
       coreEpoch: coreEpoch,
       routeVersion: routeVersion,

@@ -62,7 +62,8 @@ String _errorLabel(BuildContext context, String error) {
 }
 
 String _serverLine(SpeedTestServer? server, SpeedTestProvider provider) {
-  if (server == null) return _providerLabel(provider);
+  final providerName = _providerLabel(provider);
+  if (server == null) return providerName;
   final parts = <String>[
     if (RegExp(r'^[A-Z]{2}$').hasMatch(server.country) &&
         server.country != 'XX')
@@ -72,7 +73,8 @@ String _serverLine(SpeedTestServer? server, SpeedTestProvider provider) {
     if (server.city.isNotEmpty) server.city,
     if (server.colo.isNotEmpty) server.colo,
     if (server.sponsor.isNotEmpty) server.sponsor,
-    _providerLabel(provider),
+    if (server.sponsor.toLowerCase() != providerName.toLowerCase())
+      providerName,
   ];
   return parts.join(' · ');
 }
@@ -593,7 +595,11 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView> {
     final l10n = context.appLocalizations;
     final groups = ref.watch(groupsProvider);
     final isStart = ref.watch(isStartProvider);
+    final hideIp = ref.watch(
+      appSettingProvider.select((state) => state.hideIp),
+    );
     final exitIp = info?.exitIp ?? '';
+    final shownExitIp = hideIp ? IpQualityText.mask : exitIp;
     final exitRegion = _exitRegionOf(info);
     final outbound =
         info?.outbound ??
@@ -631,8 +637,8 @@ class _SpeedTestViewState extends ConsumerState<SpeedTestView> {
                 : exitIp.isEmpty
                 ? '—'
                 : exitRegion.isEmpty
-                ? exitIp
-                : '$exitIp · $exitRegion',
+                ? shownExitIp
+                : '$shownExitIp · $exitRegion',
           ),
           trailing: exitIp.isNotEmpty
               ? const GlyphIcon(AppGlyphs.chevronForward)

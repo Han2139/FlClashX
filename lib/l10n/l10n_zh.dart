@@ -4934,6 +4934,19 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get scriptBatchApply => '批量应用';
+
+  @override
+  String scriptAppliedProfilesCount(int count) {
+    return '已应用 $count 个配置';
+  }
+
+  @override
+  String scriptCurrentScript(String name) {
+    return '当前脚本：$name';
+  }
+
+  @override
   String get serviceAddCustom => '添加自定义服务';
 
   @override

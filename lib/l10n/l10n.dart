@@ -9177,6 +9177,24 @@ abstract class AppLocalizations {
   /// **'{count} hidden'**
   String bundleHiddenNodesCount(int count);
 
+  /// No description provided for @scriptBatchApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch apply'**
+  String get scriptBatchApply;
+
+  /// No description provided for @scriptAppliedProfilesCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied to {count} profiles'**
+  String scriptAppliedProfilesCount(int count);
+
+  /// No description provided for @scriptCurrentScript.
+  ///
+  /// In en, this message translates to:
+  /// **'Current script: {name}'**
+  String scriptCurrentScript(String name);
+
   /// No description provided for @serviceAddCustom.
   ///
   /// In en, this message translates to:

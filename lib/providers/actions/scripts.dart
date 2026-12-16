@@ -51,6 +51,32 @@ class ScriptsAction extends _$ScriptsAction {
       .read(setupActionProvider.notifier)
       .applyProfileDebounce(silence: true);
 
+  void applyToProfiles(int scriptId, Set<int> profileIds) {
+    final currentId = ref.read(currentProfileIdProvider);
+    var currentChanged = false;
+    ref
+        .read(profilesProvider.notifier)
+        .updateWhere(
+          (profile) {
+            if (profile.type == ProfileType.custom) return false;
+            final shouldUse = profileIds.contains(profile.id);
+            final changed =
+                (shouldUse && profile.scriptId != scriptId) ||
+                (!shouldUse && profile.scriptId == scriptId);
+            if (changed && profile.id == currentId) {
+              currentChanged = true;
+            }
+            return changed;
+          },
+          (profile) => profile.copyWith(
+            scriptId: profileIds.contains(profile.id) ? scriptId : null,
+          ),
+        );
+    if (currentChanged) {
+      _apply();
+    }
+  }
+
   Future<void> updateScript(Script script) => changeUrl(script, script.url!);
 
   /// False when [script] was deleted, moved or edited during the download.

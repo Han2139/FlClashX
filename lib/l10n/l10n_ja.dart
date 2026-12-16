@@ -4985,6 +4985,19 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get scriptBatchApply => 'Batch apply';
+
+  @override
+  String scriptAppliedProfilesCount(int count) {
+    return 'Applied to $count profiles';
+  }
+
+  @override
+  String scriptCurrentScript(String name) {
+    return 'Current script: $name';
+  }
+
+  @override
   String get serviceAddCustom => 'Add custom service';
 
   @override
