@@ -86,7 +86,7 @@ jobs:
           key: android-arm64
           workspaces: |
             concord
-            plugins/rust_api/rust
+            plugins/native/rust
           cache-directories: .dart_tool/hooks_runner
 
       - name: Setup Flutter
@@ -159,7 +159,7 @@ jobs:
           workspaces: |
             concord
             services/helper
-            plugins/rust_api/rust
+            plugins/native/rust
           cache-directories: .dart_tool/hooks_runner
 
       - name: Setup Flutter

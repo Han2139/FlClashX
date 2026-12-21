@@ -8,7 +8,7 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:rust_api/window.dart';
+import 'package:native/window.dart';
 
 String _startupSizeLabel(AppLocalizations l10n, WindowStartupSize mode) =>
     switch (mode) {
@@ -50,7 +50,7 @@ class StartupWindowView extends ConsumerWidget {
       title: l10n.startupWindow,
       body: ListView(
         padding: context.listInsets.page().copyWith(
-          top: context.sectionsTopPadding,
+          top: context.contentTopPadding,
           bottom: 16 + context.bottomInset,
         ),
         children: [

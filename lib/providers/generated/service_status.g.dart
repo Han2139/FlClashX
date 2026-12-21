@@ -121,7 +121,7 @@ final class CustomServiceStatusProvider
 }
 
 String _$customServiceStatusHash() =>
-    r'e583f74d98d538bd7e7e784c0f478b1fd9895176';
+    r'c8ef8d799f69598371cc6ea7fe2a00dbf069ebd4';
 
 abstract class _$CustomServiceStatus
     extends $Notifier<RoutedProbeState<CustomServiceConfig, ServiceCheck>> {

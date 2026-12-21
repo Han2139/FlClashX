@@ -489,6 +489,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get update => 'Actualizar';
 
   @override
+  String get updatingProfiles => 'Actualizando perfiles';
+
+  @override
   String get add => 'Añadir';
 
   @override
@@ -675,11 +678,16 @@ class AppLocalizationsEs extends AppLocalizations {
   String get systemProxy => 'Proxy del sistema';
 
   @override
-  String get safeMode => 'Modo seguro';
+  String systemProxyFailed(Object reason) {
+    return 'No se pudo configurar el proxy del sistema: $reason';
+  }
 
   @override
-  String safeModeAppTitle(Object appName) {
-    return '$appName (Modo seguro)';
+  String get developerNoSystemChanges => 'No modifica los ajustes del sistema';
+
+  @override
+  String developerAppTitle(Object appName) {
+    return '$appName Developer';
   }
 
   @override
@@ -2028,9 +2036,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get none => 'Ninguno';
 
   @override
-  String get advancedConfig => 'Configuración avanzada';
-
-  @override
   String get addRule => 'Añadir regla';
 
   @override
@@ -2044,6 +2049,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get customExit => 'Salida personalizada';
+
+  @override
+  String get existingExits => 'Salidas existentes';
 
   @override
   String get inputExitName => 'Introduce el nombre de la salida';
@@ -2582,9 +2590,6 @@ class AppLocalizationsEs extends AppLocalizations {
   String get customProfile => 'Personalizado';
 
   @override
-  String get customResources => 'Personalizado';
-
-  @override
   String get unknownNetworkError => 'Error de red desconocido';
 
   @override
@@ -2678,6 +2683,9 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get delayTest => 'Prueba de latencia';
+
+  @override
+  String get testingDelay => 'Comprobando la latencia';
 
   @override
   String get proxyGroupEmpty => 'El grupo de proxies está vacío';
@@ -2978,6 +2986,25 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get invalidDscpContent => 'Una marca DSCP no puede superar 63';
+
+  @override
+  String vpnAddress(Object family) {
+    return 'CIDR de $family';
+  }
+
+  @override
+  String invalidVpnAddress(Object family) {
+    return 'Introduce una dirección y un prefijo $family válidos.';
+  }
+
+  @override
+  String get vpnAddressHint => 'Elige direcciones fuera del rango fake-ip.';
+
+  @override
+  String get vpnAddressSpace4 => 'IP y DNS (+1) necesitan dos hosts.';
+
+  @override
+  String get vpnAddressSpace6 => 'DNS (+1) fuera de la subred.';
 
   @override
   String get invalidCidrContent =>
@@ -4153,6 +4180,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get usedShort => 'usado';
 
   @override
+  String get proxyGroupsShort => 'Grupos';
+
+  @override
   String profileUpdatedAt(Object time) {
     return 'Actualizado $time';
   }
@@ -4683,8 +4713,8 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
-  String mitmExitModules(Object modules) {
-    return 'De los módulos: $modules';
+  String mitmExitProfileNote(Object name) {
+    return 'Solo se aplica a «$name». Cada perfil tiene su propio ajuste.';
   }
 
   @override
@@ -4927,6 +4957,14 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudieron leer los hosts de este módulo';
 
   @override
+  String mitmModuleReadFailed(Object error) {
+    return 'No se pudo leer: $error';
+  }
+
+  @override
+  String get mitmModuleFileMissing => 'No se encontró el archivo del módulo';
+
+  @override
   String get skipServerCertVerify =>
       'Omitir la verificación del certificado del servidor';
 
@@ -4986,6 +5024,13 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get updateInstallFailed =>
       'No se pudo instalar la actualización. Puedes descargarla desde la página de la versión.';
+
+  @override
+  String get updateInstallPermissionRequired => 'Se necesita un permiso';
+
+  @override
+  String get updateInstallPermissionDesc =>
+      'FlClash aún no tiene permiso para instalar aplicaciones, así que Android bloquearía esta actualización. Activa «Instalar aplicaciones desconocidas» para FlClash en los ajustes del sistema y vuelve para instalar la actualización.';
 
   @override
   String get updateNotVerified =>
@@ -5261,6 +5306,9 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String get invertSelection => 'Invert';
+
+  @override
   String get scriptBatchApply => 'Batch apply';
 
   @override
@@ -5366,7 +5414,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get rememberWindowMaximized => 'Remember maximized state';
 
   @override
-  String get meshNetworks => 'Red en malla';
+  String get meshNetworks => 'Mesh network';
 
   @override
   String get enableTailscale => 'Activar Tailscale';
@@ -5408,6 +5456,10 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get tailnetStartHint =>
       'Tailscale se conectará automáticamente cuando se inicie el servicio de FlClash.';
+
+  @override
+  String get tailnetSuspendedDesc =>
+      'Tailscale se conectará automáticamente cuando FlClash deje de estar suspendido.';
 
   @override
   String get tailnetRetryHint =>
@@ -5462,6 +5514,20 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get tailnetRouting => 'Enrutamiento';
+
+  @override
+  String get tailnetInboundPorts => 'Puertos de entrada';
+
+  @override
+  String get tailnetInboundPortsNote =>
+      'Los dispositivos de tu tailnet pueden acceder a estos puertos de este dispositivo a través de su dirección de Tailscale.';
+
+  @override
+  String get tailnetInboundPortInvalid =>
+      'Introduce puertos del 1 al 65535, separados por comas.';
+
+  @override
+  String get tailnetInboundTcpReserved => 'Tailscale usa el puerto TCP 1.';
 
   @override
   String get tailnetOfficial => 'Tailscale';
@@ -5543,10 +5609,6 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get meshExitNodeNote =>
       'El nodo de salida solo se usa para el tráfico que las reglas o grupos envían a TAILSCALE.';
-
-  @override
-  String get meshSubnetBypassNote =>
-      'Mientras se omiten las direcciones privadas, las rutas en 10.0.0.0/8 y 192.168.0.0/16 no pasan por FlClash.';
 
   @override
   String get deviceName => 'Nombre del dispositivo';
@@ -5680,4 +5742,32 @@ class AppLocalizationsEs extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get profileResources => 'Recursos de perfil';
+
+  @override
+  String get resourcesBasic => 'Básicos';
+
+  @override
+  String get resourcesAdvanced => 'Avanzados';
+
+  @override
+  String get coreGroup => 'Núcleo';
+
+  @override
+  String get mitmTrustUnknown => 'Estado desconocido';
+
+  @override
+  String get certificate => 'Certificado';
+
+  @override
+  String get mitmNoCertificateTip =>
+      'Descifrar HTTPS requiere un certificado raíz que FlClash genera en este dispositivo.';
+
+  @override
+  String get generate => 'Generar';
+
+  @override
+  String get mitmTrustNotGenerated => 'No generado';
 }

@@ -6,7 +6,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/config.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:rust_api/window.dart';
+import 'package:native/window.dart';
 
 import 'app_ports.dart';
 import 'constant.dart';
@@ -52,7 +52,7 @@ class Window implements WindowPort {
     WindowProps props, [
     AppSettingProps setting = defaultAppSettingProps,
   ]) async {
-    if (!safeModeBuild) {
+    if (!developerBuild) {
       if (system.isWindows) {
         unawaited(protocol.registerWindows(protocolSchemes));
       }

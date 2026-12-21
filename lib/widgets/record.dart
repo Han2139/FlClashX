@@ -228,7 +228,7 @@ class DetailHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: recordLabelLineGap,
             children: [
-              Text(
+              EmojiText(
                 title,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,

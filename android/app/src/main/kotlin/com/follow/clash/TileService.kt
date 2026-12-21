@@ -21,12 +21,12 @@ class TileService : android.service.quicksettings.TileService() {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main).also { scope ->
             scope.launch {
                 combine(
-                    ServiceState.runState,
+                    ServiceState.tileState,
                     ServiceConfig.notificationParams,
-                ) { runState, params ->
-                    runState to params.title
-                }.collect { (runState, profileName) ->
-                    updateTile(runState, profileName)
+                ) { tileState, params ->
+                    tileState to params.title
+                }.collect { (tileState, profileName) ->
+                    updateTile(tileState, profileName)
                 }
             }
         }
@@ -54,14 +54,14 @@ class TileService : android.service.quicksettings.TileService() {
         super.onStopListening()
     }
 
-    private fun updateTile(runState: RunState, profileName: String) {
+    private fun updateTile(tileState: TileState, profileName: String) {
         qsTile?.apply {
-            state = when (runState) {
-                RunState.STARTED -> Tile.STATE_ACTIVE
-                RunState.STARTING, RunState.STOPPING -> Tile.STATE_UNAVAILABLE
-                RunState.STOPPED -> Tile.STATE_INACTIVE
+            state = when (tileState) {
+                TileState.ACTIVE -> Tile.STATE_ACTIVE
+                TileState.INACTIVE -> Tile.STATE_INACTIVE
+                TileState.UNAVAILABLE -> Tile.STATE_UNAVAILABLE
             }
-            label = if (runState == RunState.STARTED && profileName.isNotBlank()) {
+            label = if (tileState == TileState.ACTIVE && profileName.isNotBlank()) {
                 profileName
             } else {
                 getString(com.follow.clash.common.R.string.app_name)

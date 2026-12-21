@@ -706,6 +706,17 @@ class _BundleHiddenNodesSheetState
     });
   }
 
+  void _invertVisibleHidden(List<BundleProxyEntry> visible) {
+    if (visible.isEmpty) return;
+    setState(() {
+      for (final node in visible) {
+        if (!_hidden.remove(node.name)) {
+          _hidden.add(node.name);
+        }
+      }
+    });
+  }
+
   void _handleSave() {
     final nodes = _nodes;
     if (nodes != null) {
@@ -934,6 +945,13 @@ class _BundleHiddenNodesSheetState
                           onPressed: allVisibleHidden || filtered.isEmpty
                               ? null
                               : () => _setVisibleHidden(filtered, true),
+                        ),
+                        TonalButton(
+                          size: TonalButtonSize.compact,
+                          label: l10n.invertSelection,
+                          onPressed: filtered.isEmpty
+                              ? null
+                              : () => _invertVisibleHidden(filtered),
                         ),
                         TonalButton(
                           size: TonalButtonSize.compact,
