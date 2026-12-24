@@ -1,16 +1,45 @@
 package com.follow.clash.service
 
+import android.app.Notification.FOREGROUND_SERVICE_IMMEDIATE
 import android.app.Service
 import android.content.ComponentCallbacks2
+import android.os.Build
+import androidx.core.app.NotificationCompat
 import com.follow.clash.common.BroadcastAction
 import com.follow.clash.common.GlobalState
 import com.follow.clash.common.RunId
+import com.follow.clash.common.ensureNotificationChannel
 import com.follow.clash.common.putRunId
 import com.follow.clash.common.sendBroadcast
+import com.follow.clash.common.startForeground
 import com.follow.clash.core.Core
 import com.follow.clash.service.models.VpnOptions
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
+
+const val ACTION_TILE_PREWARM = "com.follow.clash.action.TILE_PREWARM"
+
+internal fun Service.promoteForegroundForTileStart() {
+    ensureNotificationChannel()
+    val title = ServiceConfig.notificationParams.value.title.ifBlank {
+        getString(com.follow.clash.common.R.string.app_name)
+    }
+    val notification = NotificationCompat.Builder(
+        this,
+        GlobalState.NOTIFICATION_CHANNEL,
+    ).apply {
+        setSmallIcon(R.drawable.ic_service)
+        setContentTitle(title)
+        setPriority(NotificationCompat.PRIORITY_LOW)
+        setCategory(NotificationCompat.CATEGORY_SERVICE)
+        setOngoing(true)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            foregroundServiceBehavior = FOREGROUND_SERVICE_IMMEDIATE
+        }
+        setOnlyAlertOnce(true)
+    }.build()
+    startForeground(notification)
+}
 
 interface ManagedService {
     /** The Core is handed the run's tunnel only if [admitted] still says so at that moment. */

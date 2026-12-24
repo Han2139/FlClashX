@@ -2,8 +2,13 @@ package com.follow.clash
 
 import android.os.Build
 import android.service.quicksettings.Tile
+import androidx.core.content.ContextCompat
 import com.follow.clash.common.GlobalState
+import com.follow.clash.common.intent
+import com.follow.clash.service.ACTION_TILE_PREWARM
+import com.follow.clash.service.ProxyService
 import com.follow.clash.service.ServiceConfig
+import com.follow.clash.service.VpnService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,9 +38,15 @@ class TileService : android.service.quicksettings.TileService() {
     }
 
     // Toggle in place so the Quick Settings panel stays open after a tap.
+    // On cold start, Core.quickSetup() takes several seconds before ServiceRunner binds the
+    // service, so promote the target service into foreground synchronously inside onClick()
+    // while Android's TileService FGS exemption window is active.
     override fun onClick() {
         super.onClick()
         val toggle = {
+            if (!ServiceState.isRunRequested) {
+                prewarmForegroundService()
+            }
             GlobalState.launch {
                 ServiceState.handleToggleAction()
             }
@@ -45,6 +56,18 @@ class TileService : android.service.quicksettings.TileService() {
             unlockAndRun(toggle)
         } else {
             toggle()
+        }
+    }
+
+    private fun prewarmForegroundService() {
+        runCatching {
+            val enableVpn = application.storedState.shared.vpnOptions?.enable != false
+            val serviceIntent = (if (enableVpn) VpnService::class else ProxyService::class).intent.apply {
+                action = ACTION_TILE_PREWARM
+            }
+            ContextCompat.startForegroundService(this, serviceIntent)
+        }.onFailure { error ->
+            GlobalState.log("Unable to prewarm foreground service from tile: $error")
         }
     }
 
