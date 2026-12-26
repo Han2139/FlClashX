@@ -5301,7 +5301,23 @@ class AppLocalizationsRu extends AppLocalizations {
   String get hideProxy => 'Hide proxy';
 
   @override
+  String get hideProxyInGroup => 'Hide in this group';
+
+  @override
+  String get hideProxyGlobally => 'Hide globally';
+
+  @override
   String get hiddenProxies => 'Hidden proxies';
+
+  @override
+  String get hiddenProxiesScopeGlobal => 'All groups';
+
+  @override
+  String get hiddenGloballyTag => 'Hidden globally';
+
+  @override
+  String get hiddenGloballyTapTip =>
+      'Hidden in all groups; adjust it under All groups';
 
   @override
   String get unhideProxy => 'Unhide proxy';
@@ -5312,6 +5328,11 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String proxyHiddenTip(String name) {
     return 'Hidden $name';
+  }
+
+  @override
+  String proxyHiddenInGroupTip(String group, String name) {
+    return 'Hidden $name in $group';
   }
 
   @override

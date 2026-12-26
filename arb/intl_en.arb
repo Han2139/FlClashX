@@ -1800,12 +1800,28 @@
   "serviceCustomUrlHint": "https://example.com",
   "serviceCustomUrlInvalid": "Enter a valid http:// or https:// URL",
   "hideProxy": "Hide proxy",
+  "hideProxyInGroup": "Hide in this group",
+  "hideProxyGlobally": "Hide globally",
   "hiddenProxies": "Hidden proxies",
+  "hiddenProxiesScopeGlobal": "All groups",
+  "hiddenGloballyTag": "Hidden globally",
+  "hiddenGloballyTapTip": "Hidden in all groups; adjust it under All groups",
   "unhideProxy": "Unhide proxy",
   "restoreAllHiddenProxies": "Restore all",
   "proxyHiddenTip": "Hidden {name}",
   "@proxyHiddenTip": {
     "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "proxyHiddenInGroupTip": "Hidden {name} in {group}",
+  "@proxyHiddenInGroupTip": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      },
       "name": {
         "type": "String"
       }

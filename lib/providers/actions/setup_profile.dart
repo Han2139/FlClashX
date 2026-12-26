@@ -53,7 +53,8 @@ class SetupProfileBuilder {
   }) async {
     final profileId = setupState.profileId;
     final type = setupState.profileType;
-    final source = profileId != null && type != ProfileType.custom
+    final proxiesStyle = _ref.read(proxiesStyleSettingProvider);
+    final rawSource = profileId != null && type != ProfileType.custom
         ? await sourceRecipeOf(
             profileId: profileId,
             type: type,
@@ -63,6 +64,22 @@ class SetupProfileBuilder {
                 _ref.read(profileProvider(profileId))?.scriptId,
           )
         : Recipe(source: await _writeSource(setupState));
+    final effectiveScript = await buildHiddenFilterScript(
+      baseScriptPath: rawSource.script,
+      hiddenProxies: proxiesStyle.hiddenProxies,
+      hiddenGroupProxies: proxiesStyle.hiddenGroupProxies,
+    );
+    final source = effectiveScript == rawSource.script
+        ? rawSource
+        : Recipe(
+            source: rawSource.source,
+            inbounds: rawSource.inbounds,
+            system: rawSource.system,
+            script: effectiveScript,
+            providers: rawSource.providers,
+            hostEffects: rawSource.hostEffects,
+            patch: rawSource.patch,
+          );
     return source.withPatch(
       recipePatchOf(
         PatchInputs(

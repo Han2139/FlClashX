@@ -577,11 +577,30 @@ abstract class ProxiesStyleProps with _$ProxiesStyleProps {
     ProxyCardType cardType,
     @Default(false) bool hideTimeoutProxies,
     @Default([]) List<String> hiddenProxies,
+    @Default({}) Map<String, List<String>> hiddenGroupProxies,
   }) = _ProxiesStyleProps;
 
   factory ProxiesStyleProps.fromJson(Map<String, Object?>? json) => json == null
       ? defaultProxiesStyleProps
       : _$ProxiesStylePropsFromJson(json);
+}
+
+extension ProxiesStylePropsExt on ProxiesStyleProps {
+  Set<String> hiddenProxiesForGroup(String groupName) {
+    final groupHidden = hiddenGroupProxies[groupName];
+    if (groupHidden == null || groupHidden.isEmpty) {
+      return hiddenProxies.toSet();
+    }
+    return {...hiddenProxies, ...groupHidden};
+  }
+
+  int get totalHiddenEntryCount =>
+      hiddenProxies.length +
+      hiddenGroupProxies.values.fold(0, (sum, list) => sum + list.length);
+
+  bool get hasHiddenProxies =>
+      hiddenProxies.isNotEmpty ||
+      hiddenGroupProxies.values.any((list) => list.isNotEmpty);
 }
 
 @freezed

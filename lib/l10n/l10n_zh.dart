@@ -5023,7 +5023,22 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hideProxy => '隐藏节点';
 
   @override
+  String get hideProxyInGroup => '在此策略组隐藏';
+
+  @override
+  String get hideProxyGlobally => '全局隐藏节点';
+
+  @override
   String get hiddenProxies => '已隐藏节点';
+
+  @override
+  String get hiddenProxiesScopeGlobal => '全部策略组';
+
+  @override
+  String get hiddenGloballyTag => '已在全局隐藏';
+
+  @override
+  String get hiddenGloballyTapTip => '该节点已在全部策略组隐藏，请在「全部策略组」中调整';
 
   @override
   String get unhideProxy => '恢复显示';
@@ -5034,6 +5049,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String proxyHiddenTip(String name) {
     return '已隐藏 $name';
+  }
+
+  @override
+  String proxyHiddenInGroupTip(String group, String name) {
+    return '已在「$group」中隐藏 $name';
   }
 
   @override

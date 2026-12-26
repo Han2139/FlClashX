@@ -9327,11 +9327,41 @@ abstract class AppLocalizations {
   /// **'Hide proxy'**
   String get hideProxy;
 
+  /// No description provided for @hideProxyInGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide in this group'**
+  String get hideProxyInGroup;
+
+  /// No description provided for @hideProxyGlobally.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide globally'**
+  String get hideProxyGlobally;
+
   /// No description provided for @hiddenProxies.
   ///
   /// In en, this message translates to:
   /// **'Hidden proxies'**
   String get hiddenProxies;
+
+  /// No description provided for @hiddenProxiesScopeGlobal.
+  ///
+  /// In en, this message translates to:
+  /// **'All groups'**
+  String get hiddenProxiesScopeGlobal;
+
+  /// No description provided for @hiddenGloballyTag.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden globally'**
+  String get hiddenGloballyTag;
+
+  /// No description provided for @hiddenGloballyTapTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden in all groups; adjust it under All groups'**
+  String get hiddenGloballyTapTip;
 
   /// No description provided for @unhideProxy.
   ///
@@ -9350,6 +9380,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Hidden {name}'**
   String proxyHiddenTip(String name);
+
+  /// No description provided for @proxyHiddenInGroupTip.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden {name} in {group}'**
+  String proxyHiddenInGroupTip(String group, String name);
 
   /// No description provided for @jumpToSubscription.
   ///

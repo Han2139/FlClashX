@@ -409,8 +409,7 @@ class ProxiesAction extends _$ProxiesAction {
       );
       final hidden = ref
           .read(proxiesStyleSettingProvider)
-          .hiddenProxies
-          .toSet();
+          .hiddenProxiesForGroup(groupName);
       await delayTest(
         group.all
             .where((proxy) => !hidden.contains(proxy.name))

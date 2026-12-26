@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/proxies/list.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -179,11 +182,11 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
               state.copyWith(hideTimeoutProxies: !state.hideTimeoutProxies),
         ),
       ),
-      if (style.hiddenProxies.isNotEmpty)
+      if (style.hasHiddenProxies)
         PopupMenuItem(
           glyph: AppGlyphs.eye,
           label: appLocalizations.hiddenProxies,
-          detail: '${style.hiddenProxies.length}',
+          detail: '${style.totalHiddenEntryCount}',
           onPressed: () => _showHiddenProxiesSheet(context),
         ),
     ];
@@ -301,42 +304,97 @@ PopupMenuItem _optionsMenuItem<T>({
   );
 }
 
+typedef _HiddenEntry = ({String name, String? groupName});
+
 class _HiddenProxiesSheet extends ConsumerWidget {
   const _HiddenProxiesSheet();
 
-  void _unhide(WidgetRef ref, String proxyName) {
-    ref
-        .read(proxiesStyleSettingProvider.notifier)
-        .update(
-          (state) => state.copyWith(
-            hiddenProxies: [
-              for (final name in state.hiddenProxies)
-                if (name != proxyName) name,
-            ],
-          ),
+  void _applyHiddenChange(WidgetRef ref) {
+    if (ref.read(currentProfileIdProvider) != null) {
+      unawaited(
+        ref.read(setupActionProvider.notifier).applyProfile(silence: true),
+      );
+    }
+  }
+
+  void _unhide(WidgetRef ref, _HiddenEntry entry) {
+    ref.read(proxiesStyleSettingProvider.notifier).update((state) {
+      final groupName = entry.groupName;
+      if (groupName == null) {
+        return state.copyWith(
+          hiddenProxies: [
+            for (final name in state.hiddenProxies)
+              if (name != entry.name) name,
+          ],
         );
+      }
+      final nextGroupMap = <String, List<String>>{};
+      for (final item in state.hiddenGroupProxies.entries) {
+        if (item.key == groupName) {
+          final remaining = [
+            for (final name in item.value)
+              if (name != entry.name) name,
+          ];
+          if (remaining.isNotEmpty) {
+            nextGroupMap[item.key] = remaining;
+          }
+        } else if (item.value.isNotEmpty) {
+          nextGroupMap[item.key] = item.value;
+        }
+      }
+      return state.copyWith(hiddenGroupProxies: nextGroupMap);
+    });
+    _applyHiddenChange(ref);
   }
 
   void _restoreAll(WidgetRef ref) {
     ref
         .read(proxiesStyleSettingProvider.notifier)
-        .update((state) => state.copyWith(hiddenProxies: const []));
+        .update(
+          (state) => state.copyWith(
+            hiddenProxies: const [],
+            hiddenGroupProxies: const {},
+          ),
+        );
+    _applyHiddenChange(ref);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
-    final hiddenProxies = ref
-        .watch(
-          proxiesStyleSettingProvider.select(
-            (state) => SelectValue(state.hiddenProxies),
-          ),
-        )
-        .value;
+    final colorScheme = context.colorScheme;
+    final style = ref.watch(
+      proxiesStyleSettingProvider.select(
+        (state) => (
+          global: SelectValue(state.hiddenProxies),
+          groups: SelectValue(state.hiddenGroupProxies),
+          cardType: state.cardType,
+          layout: state.layout,
+        ),
+      ),
+    );
+    final entries = <_HiddenEntry>[
+      for (final name in style.global.value) (name: name, groupName: null),
+      for (final entry in style.groups.value.entries)
+        for (final name in entry.value) (name: name, groupName: entry.key),
+    ];
+    final maxLines = switch (style.cardType) {
+      ProxyCardType.compact => 1,
+      ProxyCardType.standard => 2,
+      ProxyCardType.loose => 3,
+    };
+    final cardHeight = getItemHeight(style.cardType);
+    final measure = globalState.measure;
+    final subtitleStyle = AppTextStyle.footnote
+        .of(context)
+        .copyWith(
+          overflow: TextOverflow.ellipsis,
+          color: colorScheme.onSurface.opacity80,
+        );
     return Scaffold(
       title: appLocalizations.hiddenProxies,
       iconActions: [
-        if (hiddenProxies.isNotEmpty)
+        if (entries.isNotEmpty)
           IconButtonData(
             glyph: AppGlyphs.reset,
             tooltip: appLocalizations.restoreAllHiddenProxies,
@@ -344,34 +402,85 @@ class _HiddenProxiesSheet extends ConsumerWidget {
           ),
       ],
       body: NullStatusSwitcher(
-        isEmpty: hiddenProxies.isEmpty,
+        isEmpty: entries.isEmpty,
         nullStatus: NullStatus(
           illustration: NullStatusIllustration.proxies,
           label: appLocalizations.nullTip(appLocalizations.hiddenProxies),
         ),
-        child: ListView.builder(
-          padding: context.listInsets.page(
-            top: context.contentTopPadding,
-            bottom: 32 + context.bottomInset,
-          ),
-          itemCount: hiddenProxies.length,
-          itemBuilder: (context, index) {
-            final name = hiddenProxies[index];
-            return ItemPositionProvider(
-              position: ItemPosition.get(index, hiddenProxies.length),
-              child: DecorationListItem(
-                key: ValueKey(name),
-                title: EmojiText(
-                  name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: IconButton(
-                  tooltip: appLocalizations.unhideProxy,
-                  onPressed: () => _unhide(ref, name),
-                  icon: const GlyphIcon(AppGlyphs.eye, size: 18),
-                ),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = getProxiesColumns(
+              constraints.maxWidth,
+              style.layout,
+            );
+            return GridView.builder(
+              padding: context.listInsets.page(
+                top: context.contentTopPadding,
+                bottom: 32 + context.bottomInset,
               ),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                mainAxisSpacing: proxyGridSpacing,
+                crossAxisSpacing: proxyGridSpacing,
+                mainAxisExtent: cardHeight,
+              ),
+              itemCount: entries.length,
+              itemBuilder: (context, index) {
+                final entry = entries[index];
+                final scopeLabel =
+                    entry.groupName ??
+                    appLocalizations.hiddenProxiesScopeGlobal;
+                return Card(
+                  radius: AppCorner.lg,
+                  enterActionsOnRight: true,
+                  key: ValueKey(
+                    '${entry.groupName ?? '__global__'}:${entry.name}',
+                  ),
+                  onPressed: () => _unhide(ref, entry),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        height:
+                            measure.textHeight(AppTextStyle.subheadline) *
+                            maxLines,
+                        child: EmojiText(
+                          entry.name,
+                          maxLines: maxLines,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.subheadline.of(context),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: measure.textHeight(AppTextStyle.footnote),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          spacing: 6,
+                          children: [
+                            Flexible(
+                              child: EmojiText(
+                                scopeLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: subtitleStyle,
+                              ),
+                            ),
+                            GlyphIcon(
+                              AppGlyphs.eye,
+                              size: 14,
+                              color: colorScheme.primary,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
             );
           },
         ),

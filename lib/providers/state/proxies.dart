@@ -101,7 +101,15 @@ GroupsState _hideManualProxies(Ref ref, GroupsState groups) {
       (state) => SelectValue(state.hiddenProxies),
     ),
   );
-  if (hidden.value.isEmpty) {
+  final groupHidden = ref.watch(
+    proxiesStyleSettingProvider.select(
+      (state) => SelectValue(state.hiddenGroupProxies),
+    ),
+  );
+  final hasGroupHidden = groupHidden.value.values.any(
+    (list) => list.isNotEmpty,
+  );
+  if (hidden.value.isEmpty && !hasGroupHidden) {
     return groups;
   }
   return groups.copyWith(
@@ -109,6 +117,7 @@ GroupsState _hideManualProxies(Ref ref, GroupsState groups) {
       groups: groups.value,
       allGroups: ref.watch(groupsProvider),
       hiddenProxies: hidden.value.toSet(),
+      hiddenGroupProxies: groupHidden.value,
     ),
   );
 }

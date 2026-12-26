@@ -7,11 +7,14 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
+import 'package:fl_clash/views/proxies/common.dart';
+import 'package:fl_clash/views/proxies/group_tabs.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:yaml/yaml.dart';
 
 const _maxBundleMembers = 10;
 
@@ -35,6 +38,9 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
       widget.profile?.bundle?.usageStyle ?? ProfileUsageStyle.ring;
   late int? _scriptId = widget.profile?.scriptId;
   List<BundleProxyEntry>? _bundleNodes;
+  late Set<String> _draftGlobalHidden;
+  late Map<String, Set<String>> _draftGroupHidden;
+  var _hiddenDraftDirty = false;
   var _saving = false;
 
   int? get _id => widget.profile?.id;
@@ -43,6 +49,12 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
   void initState() {
     super.initState();
     final profiles = ref.read(profilesProvider);
+    final proxiesStyle = ref.read(proxiesStyleSettingProvider);
+    _draftGlobalHidden = proxiesStyle.hiddenProxies.toSet();
+    _draftGroupHidden = {
+      for (final entry in proxiesStyle.hiddenGroupProxies.entries)
+        if (entry.value.isNotEmpty) entry.key: entry.value.toSet(),
+    };
     _members = [
       for (final member
           in widget.profile?.bundle?.members ?? const <BundleMember>[])
@@ -186,15 +198,49 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
   }
 
   void _handleHideNodes(Profile current, List<Profile> profiles) {
-    showNestedSheet<void>(
-      context,
-      builder: (_) => _BundleHiddenNodesSheet(
-        profile: current,
-        members: _members,
-        allProfiles: profiles,
-        initialNodes: _bundleNodes,
+    unawaited(
+      BaseNavigator.push(
+        context,
+        _BundleHiddenNodesPage(
+          profile: current,
+          members: _members,
+          allProfiles: profiles,
+          initialNodes: _bundleNodes,
+          initialGlobalHidden: _draftGlobalHidden,
+          initialGroupHidden: _draftGroupHidden,
+          onDraftChanged: (nextGlobal, nextGroups) {
+            if (!mounted) return;
+            setState(() {
+              _draftGlobalHidden = nextGlobal;
+              _draftGroupHidden = nextGroups;
+              _hiddenDraftDirty = true;
+            });
+          },
+        ),
       ),
     );
+  }
+
+  void _commitHiddenDraft() {
+    if (!_hiddenDraftDirty) return;
+    final cleanedGlobal = _draftGlobalHidden
+        .where((n) => n.isNotEmpty)
+        .toList();
+    final cleanedGroupMap = <String, List<String>>{};
+    for (final entry in _draftGroupHidden.entries) {
+      final list = entry.value.where((n) => n.isNotEmpty).toList();
+      if (entry.key.isNotEmpty && list.isNotEmpty) {
+        cleanedGroupMap[entry.key] = list;
+      }
+    }
+    ref
+        .read(proxiesStyleSettingProvider.notifier)
+        .update(
+          (state) => state.copyWith(
+            hiddenProxies: cleanedGlobal,
+            hiddenGroupProxies: cleanedGroupMap,
+          ),
+        );
   }
 
   Future<void> _handleSave() async {
@@ -256,17 +302,28 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
       final changed =
           !listEquals(bundle.members, members) ||
           bundle.nodesOnly != _nodesOnly;
+      final hiddenChanged = _hiddenDraftDirty;
+      _commitHiddenDraft();
       await globalState.safeRun(
-        () => action.updateBundle(
-          id: id,
-          label: label,
-          members: members,
-          collapsed: _collapsed,
-          nodesOnly: _nodesOnly,
-          usageStyle: _usageStyle,
-          scriptId: _scriptId,
-          regenerate: changed,
-        ),
+        () async {
+          await action.updateBundle(
+            id: id,
+            label: label,
+            members: members,
+            collapsed: _collapsed,
+            nodesOnly: _nodesOnly,
+            usageStyle: _usageStyle,
+            scriptId: _scriptId,
+            regenerate: changed,
+          );
+          if (hiddenChanged &&
+              !changed &&
+              ref.read(currentProfileIdProvider) == id) {
+            await ref
+                .read(setupActionProvider.notifier)
+                .applyProfile(silence: true);
+          }
+        },
         silence: false,
         title: context.appLocalizations.mergeProfile,
       );
@@ -356,17 +413,15 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
     final validScriptId = scripts.any((s) => s.id == _scriptId)
         ? _scriptId
         : null;
-    final hiddenProxies = ref
-        .watch(
-          proxiesStyleSettingProvider.select(
-            (state) => SelectValue(state.hiddenProxies),
-          ),
-        )
-        .value;
+    final hiddenGroupCount = _draftGroupHidden.values.fold<int>(
+      0,
+      (sum, set) => sum + set.length,
+    );
     final hiddenInBundleCount = switch (_bundleNodes) {
-      final nodes? when hiddenProxies.isNotEmpty =>
-        nodes.where((node) => hiddenProxies.toSet().contains(node.name)).length,
-      _ => 0,
+      final nodes? when _draftGlobalHidden.isNotEmpty =>
+        nodes.where((node) => _draftGlobalHidden.contains(node.name)).length +
+            hiddenGroupCount,
+      _ => hiddenGroupCount,
     };
 
     return Scaffold(
@@ -584,261 +639,515 @@ class _MergeProfileViewState extends ConsumerState<MergeProfileView> {
   }
 }
 
-String _memberPrefixToken(BundleMember member, Profile? target) {
-  final raw =
-      member.prefix ?? (target != null ? bundlePrefixOf(target.realLabel) : '');
-  final sanitized = raw
-      .replaceAll(RegExp(r'[\r\n\t]+'), ' ')
-      .replaceAll(',', '，')
-      .trim();
-  if (sanitized.isEmpty) {
-    return '';
-  }
-  return '[ $sanitized ] - ';
-}
+typedef _MemberOption = ({String label, String token, int count});
 
-typedef _MemberFilterOption = ({String label, String token, int count});
-
-class _BundleHiddenNodesSheet extends ConsumerStatefulWidget {
-  const _BundleHiddenNodesSheet({
+class _BundleHiddenNodesPage extends ConsumerStatefulWidget {
+  const _BundleHiddenNodesPage({
     required this.profile,
     required this.members,
     required this.allProfiles,
+    required this.initialGlobalHidden,
+    required this.initialGroupHidden,
+    required this.onDraftChanged,
     this.initialNodes,
   });
 
   final Profile profile;
   final List<BundleMember> members;
   final List<Profile> allProfiles;
+  final Set<String> initialGlobalHidden;
+  final Map<String, Set<String>> initialGroupHidden;
+  final void Function(Set<String> global, Map<String, Set<String>> groups)
+  onDraftChanged;
   final List<BundleProxyEntry>? initialNodes;
 
   @override
-  ConsumerState<_BundleHiddenNodesSheet> createState() =>
-      _BundleHiddenNodesSheetState();
+  ConsumerState<_BundleHiddenNodesPage> createState() =>
+      _BundleHiddenNodesPageState();
 }
 
-class _BundleHiddenNodesSheetState
-    extends ConsumerState<_BundleHiddenNodesSheet> {
-  static const _gridSpacing = 8.0;
+class _BundleHiddenNodesPageState extends ConsumerState<_BundleHiddenNodesPage>
+    with TickerProviderStateMixin {
+  static const _builtinTypes = {
+    'Direct',
+    'Reject',
+    'RejectDrop',
+    'Pass',
+    'PassRule',
+    'Rematch',
+    'Compatible',
+    'Dns',
+  };
+  static const _builtinNames = {
+    'DIRECT',
+    'REJECT',
+    'REJECT-DROP',
+    'PASS',
+    'COMPATIBLE',
+  };
 
   List<BundleProxyEntry>? _nodes;
-  late Set<String> _hidden;
+  Map<String, List<String>>? _unfilteredGroups;
+  late Set<String> _globalHidden;
+  late Map<String, Set<String>> _groupHidden;
   var _query = SearchQuery('');
   String? _selectedMemberToken;
+  String? _selectedGroupName;
+  TabController? _tabController;
+  List<String> _tabKeys = const [];
+  final Map<String, PageController> _memberPages = {};
 
   @override
   void initState() {
     super.initState();
     _nodes = widget.initialNodes;
-    _hidden = ref.read(proxiesStyleSettingProvider).hiddenProxies.toSet();
-    if (_nodes == null) {
-      unawaited(_load());
-    }
+    _globalHidden = Set.of(widget.initialGlobalHidden);
+    _groupHidden = {
+      for (final e in widget.initialGroupHidden.entries)
+        if (e.value.isNotEmpty) e.key: Set.of(e.value),
+    };
+    if (_nodes == null) unawaited(_loadNodes());
+    unawaited(_loadUnfilteredGroups());
   }
 
-  Future<void> _load() async {
-    final file = await widget.profile.file;
-    final nodes = await loadProfileProxies(file);
-    if (!mounted) return;
+  @override
+  void dispose() {
+    for (final c in _memberPages.values) {
+      c.dispose();
+    }
+    _destroyTabController();
+    super.dispose();
+  }
+
+  Future<void> _loadNodes() async {
+    final nodes = await loadProfileProxies(await widget.profile.file);
+    if (mounted) setState(() => _nodes = nodes);
+  }
+
+  Future<void> _loadUnfilteredGroups() async {
+    try {
+      final rawRecipe = await sourceRecipeOf(
+        profileId: widget.profile.id,
+        type: widget.profile.type,
+        trustInbounds: widget.profile.trustInbounds,
+        scriptId: widget.profile.scriptId,
+      );
+      final doc = (await ref
+              .read(coreHandlerProvider)
+              .previewProfile(rawRecipe, document: true))
+          .document;
+      if (doc == null || doc.isEmpty) return;
+      final decoded = loadYaml(doc);
+      final rawGroups = decoded is Map ? decoded['proxy-groups'] : null;
+      if (rawGroups is! List) return;
+      final allGroupNames = {
+        for (final g in rawGroups)
+          if (g is Map && g['name'] is String) g['name'] as String,
+      };
+      final result = <String, List<String>>{};
+      for (final g in rawGroups) {
+        if (g is! Map || g['hidden'] == true) continue;
+        final name = g['name'];
+        final rawProxies = g['proxies'];
+        if (name is! String || name.isEmpty || rawProxies is! List) continue;
+        final seen = <String>{};
+        result[name] = [
+          for (final entry in rawProxies)
+            if (entry is String &&
+                entry.isNotEmpty &&
+                !allGroupNames.contains(entry) &&
+                !_builtinNames.contains(entry.toUpperCase()) &&
+                seen.add(entry))
+              entry,
+        ];
+      }
+      if (mounted && result.isNotEmpty) {
+        setState(() => _unfilteredGroups = result);
+      }
+    } catch (_) {}
+  }
+
+  void _destroyTabController() {
+    _tabController?.removeListener(_handleTabChange);
+    _tabController?.dispose();
+    _tabController = null;
+  }
+
+  void _handleTabChange() {
+    final idx = _tabController?.index ?? -1;
+    if (idx < 0 || idx >= _tabKeys.length) return;
+    final nextGroup = _tabKeys[idx].isEmpty ? null : _tabKeys[idx];
+    if (nextGroup == _selectedGroupName) return;
+    final prevPage = _memberPages[_selectedGroupName ?? '__global__'];
+    if (prevPage != null && prevPage.hasClients) prevPage.jumpToPage(0);
     setState(() {
-      _nodes = nodes;
+      _selectedGroupName = nextGroup;
+      _selectedMemberToken = null;
     });
   }
 
-  double _cardHeightOf(ProxyCardType cardType) {
-    final measure = globalState.measure;
-    final baseHeight =
-        16 +
-        measure.textHeight(AppTextStyle.subheadline) * 2 +
-        measure.textHeight(AppTextStyle.footnote) +
-        8 +
-        4;
-    return switch (cardType) {
-      ProxyCardType.loose =>
-        baseHeight + measure.textHeight(AppTextStyle.subheadline),
-      ProxyCardType.standard => baseHeight,
-      ProxyCardType.compact =>
-        baseHeight - measure.textHeight(AppTextStyle.subheadline),
-    };
+  TabController _syncTabController(List<String> nextKeys) {
+    final existing = _tabController;
+    if (existing != null && stringListEquality.equals(_tabKeys, nextKeys)) {
+      return existing;
+    }
+    final targetIdx = nextKeys.indexOf(_selectedGroupName ?? '');
+    _destroyTabController();
+    _tabKeys = nextKeys;
+    final controller = TabController(
+      length: nextKeys.length,
+      initialIndex: targetIdx >= 0 ? targetIdx : 0,
+      vsync: this,
+    )..addListener(_handleTabChange);
+    _tabController = controller;
+    if (targetIdx < 0) _selectedGroupName = null;
+    return controller;
   }
 
-  List<_MemberFilterOption> _buildMemberOptions(List<BundleProxyEntry> nodes) {
-    final options = <_MemberFilterOption>[];
-    final seenTokens = <String>{};
+  PageController _memberPageOf(String scopeKey) =>
+      _memberPages.putIfAbsent(scopeKey, PageController.new);
+
+  Set<String> _hiddenSetFor(String? scope) =>
+      scope == null ? _globalHidden : (_groupHidden[scope] ?? const {});
+
+  void _updateScopeHidden(
+    String? scope,
+    void Function(Set<String> set) mutate,
+  ) {
+    setState(() {
+      if (scope == null) {
+        final next = Set.of(_globalHidden);
+        mutate(next);
+        next.removeWhere((n) => n.isEmpty);
+        _globalHidden = next;
+      } else {
+        final next = Set.of(_groupHidden[scope] ?? const <String>{});
+        mutate(next);
+        next.removeWhere((n) => n.isEmpty);
+        if (next.isEmpty) {
+          _groupHidden.remove(scope);
+        } else {
+          _groupHidden[scope] = next;
+        }
+      }
+    });
+    widget.onDraftChanged(Set.of(_globalHidden), {
+      for (final e in _groupHidden.entries)
+        if (e.value.isNotEmpty) e.key: Set.of(e.value),
+    });
+  }
+
+  List<String> _editableNames(
+    Iterable<BundleProxyEntry> nodes,
+    String? scope,
+  ) => [
+    for (final n in nodes)
+      if (scope == null || !_globalHidden.contains(n.name)) n.name,
+  ];
+
+  void _toggleNode(String name, String? scope) {
+    if (scope != null && _globalHidden.contains(name)) {
+      dialogs.showBanner(context.appLocalizations.hiddenGloballyTapTip);
+      return;
+    }
+    _updateScopeHidden(scope, (set) {
+      if (!set.remove(name)) set.add(name);
+    });
+  }
+
+  void _toggleAll(List<String> editable, String? scope, {required bool hide}) {
+    if (editable.isEmpty) return;
+    _updateScopeHidden(scope, (set) {
+      if (hide) {
+        set.addAll(editable);
+      } else {
+        set.removeAll(editable);
+      }
+    });
+  }
+
+  void _invertAll(List<String> editable, String? scope) {
+    if (editable.isEmpty) return;
+    _updateScopeHidden(scope, (set) {
+      for (final name in editable) {
+        if (!set.remove(name)) set.add(name);
+      }
+    });
+  }
+
+  void _selectMember(
+    String? token,
+    List<_MemberOption> options,
+    String scopeKey,
+  ) {
+    if (token == _selectedMemberToken) return;
+    final nextIdx = token == null
+        ? 0
+        : (options.indexWhere((o) => o.token == token) + 1).clamp(
+            0,
+            options.length,
+          );
+    setState(() => _selectedMemberToken = token);
+    final controller = _memberPageOf(scopeKey);
+    void animate() {
+      if (!mounted || !controller.hasClients) return;
+      unawaited(
+        controller.animateToPage(
+          nextIdx,
+          duration: kTabScrollDuration,
+          curve: Curves.ease,
+        ),
+      );
+    }
+
+    if (controller.hasClients) {
+      animate();
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) => animate());
+    }
+  }
+
+  bool _isHideableProxy(Proxy proxy, Set<String> groupNames) =>
+      !groupNames.contains(proxy.name) &&
+      !_builtinTypes.contains(proxy.type) &&
+      !GroupType.values.any((t) => t.name == proxy.type);
+
+  List<BundleProxyEntry> _scopedNodesFor(
+    String? scope,
+    List<BundleProxyEntry> allNodes,
+    Map<String, String> typeByName,
+    List<Group> visibleGroups,
+    Set<String> allGroupNames,
+  ) {
+    if (scope == null) return allNodes;
+    final list = <BundleProxyEntry>[];
+    final seen = <String>{};
+    final unfiltered = _unfilteredGroups?[scope];
+    if (unfiltered != null) {
+      for (final name in unfiltered) {
+        if (seen.add(name)) {
+          list.add((name: name, type: typeByName[name] ?? ''));
+        }
+      }
+    } else {
+      final group = visibleGroups.getGroup(scope);
+      if (group != null) {
+        for (final p in group.all) {
+          if (_isHideableProxy(p, allGroupNames) && seen.add(p.name)) {
+            list.add((name: p.name, type: p.type));
+          }
+        }
+      }
+    }
+    for (final name in _groupHidden[scope] ?? const <String>{}) {
+      if (seen.add(name)) {
+        list.add((name: name, type: typeByName[name] ?? ''));
+      }
+    }
+    return list;
+  }
+
+  List<_MemberOption> _memberOptionsFor(List<BundleProxyEntry> nodes) {
+    final options = <_MemberOption>[];
+    final seen = <String>{};
     for (final member in widget.members) {
       final target = widget.allProfiles.getProfile(member.id);
       final label = (target?.realLabel ?? member.prefix ?? '').trim();
-      final token = _memberPrefixToken(member, target);
-      if (label.isEmpty || token.isEmpty || !seenTokens.add(token)) {
-        continue;
-      }
-      var count = 0;
-      for (final node in nodes) {
-        if (node.name.startsWith(token)) {
-          count++;
-        }
-      }
-      if (count > 0) {
-        options.add((label: label, token: token, count: count));
-      }
+      final token = bundleMemberPrefixToken(member, target);
+      if (label.isEmpty || token.isEmpty || !seen.add(token)) continue;
+      final count = nodes.where((n) => n.name.startsWith(token)).length;
+      if (count > 0) options.add((label: label, token: token, count: count));
     }
     return options;
   }
 
-  void _toggleNode(String name, bool hidden) {
-    setState(() {
-      if (hidden) {
-        _hidden.add(name);
-      } else {
-        _hidden.remove(name);
-      }
-    });
-  }
-
-  void _setVisibleHidden(List<BundleProxyEntry> visible, bool hidden) {
-    if (visible.isEmpty) return;
-    setState(() {
-      if (hidden) {
-        _hidden.addAll(visible.map((node) => node.name));
-      } else {
-        _hidden.removeAll(visible.map((node) => node.name));
-      }
-    });
-  }
-
-  void _invertVisibleHidden(List<BundleProxyEntry> visible) {
-    if (visible.isEmpty) return;
-    setState(() {
-      for (final node in visible) {
-        if (!_hidden.remove(node.name)) {
-          _hidden.add(node.name);
-        }
-      }
-    });
-  }
-
-  void _handleSave() {
-    final nodes = _nodes;
-    if (nodes != null) {
-      final bundleSet = {for (final node in nodes) node.name};
-      ref.read(proxiesStyleSettingProvider.notifier).update((state) {
-        final preserved = [
-          for (final name in state.hiddenProxies)
-            if (!bundleSet.contains(name)) name,
-        ];
-        final newlyHidden = [
-          for (final node in nodes)
-            if (_hidden.contains(node.name)) node.name,
-        ];
-        return state.copyWith(hiddenProxies: [...preserved, ...newlyHidden]);
-      });
+  int _ownHiddenCount(String? scope, List<BundleProxyEntry> allNodes) {
+    if (scope == null) {
+      return allNodes.where((n) => _globalHidden.contains(n.name)).length;
     }
-    Navigator.of(context).pop();
+    return (_groupHidden[scope] ?? const <String>{})
+        .where((n) => !_globalHidden.contains(n))
+        .length;
   }
 
-  Widget _buildFilterChip({
+  Widget _buildMemberChip({
     required String label,
     required bool selected,
     required VoidCallback onTap,
+    bool subscriptionHidden = false,
+    VoidCallback? onToggleHide,
   }) {
-    final colorScheme = context.colorScheme;
-    return PressRegion(
-      onTap: onTap,
+    final colors = context.colorScheme;
+    final fgColor = selected ? colors.onPrimary : colors.onSurfaceVariant;
+    final eyeColor = selected
+        ? colors.onPrimary
+        : (subscriptionHidden ? colors.primary : colors.onSurfaceVariant);
+    return Card(
+      isSelected: selected,
+      fillsSelection: true,
       shape: AppShape.full,
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: selected
-              ? colorScheme.primary
-              : context.raisedSurfaceLevel.colorOf(colorScheme),
-          shape: AppShape.full,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-          child: Text(
-            label,
-            maxLines: 1,
+      padding: EdgeInsets.only(left: 14, right: onToggleHide != null ? 6 : 14),
+      onPressed: onTap,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 2,
+        children: [
+          AnimatedDefaultTextStyle(
+            duration: midDuration,
             style: AppTextStyle.footnote
-                .of(context, emphasized: selected)
-                .copyWith(
-                  color: selected
-                      ? colorScheme.onPrimary
-                      : colorScheme.onSurface,
-                ),
+                .of(context, emphasized: true)
+                .copyWith(color: fgColor),
+            child: EmojiText(label, maxLines: 1),
           ),
-        ),
+          if (onToggleHide != null)
+            PressRegion(
+              onTap: onToggleHide,
+              shape: AppShape.full,
+              overlay: PressRegion.pressOverlay,
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: GlyphIcon(
+                  subscriptionHidden ? AppGlyphs.eyeOff : AppGlyphs.eye,
+                  size: 14,
+                  color: eyeColor,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
 
-  Widget _buildProxyCard(
-    BuildContext context,
+  Widget _buildNodeCard(
     BundleProxyEntry node, {
+    required String? scope,
     required bool isHidden,
+    required bool isGlobalInGroup,
     required ProxyCardType cardType,
   }) {
+    final l10n = context.appLocalizations;
+    final colors = context.colorScheme;
     final measure = globalState.measure;
     final maxLines = switch (cardType) {
       ProxyCardType.compact => 1,
       ProxyCardType.standard => 2,
       ProxyCardType.loose => 3,
     };
-    final typeStyle = AppTextStyle.footnote
-        .of(context)
-        .copyWith(
-          overflow: TextOverflow.ellipsis,
-          color: context.colorScheme.onSurface.opacity80,
-        );
-    return Card(
-      radius: AppCorner.lg,
-      enterActionsOnRight: true,
-      key: ValueKey(node.name),
-      onPressed: () => _toggleNode(node.name, !isHidden),
-      isSelected: isHidden,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 4,
-            children: [
-              Expanded(
-                child: SizedBox(
-                  height:
-                      measure.textHeight(AppTextStyle.subheadline) * maxLines,
-                  child: EmojiText(
-                    node.name,
-                    maxLines: maxLines,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTextStyle.subheadline.of(context),
-                  ),
-                ),
-              ),
-              if (isHidden) const SelectionBadge(),
-            ],
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: measure.textHeight(AppTextStyle.footnote),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              spacing: 6,
+    return Opacity(
+      opacity: isGlobalInGroup ? 0.68 : 1.0,
+      child: Card(
+        key: ValueKey('${scope ?? '__global__'}:${node.name}'),
+        radius: AppCorner.lg,
+        enterActionsOnRight: true,
+        isSelected: isHidden || isGlobalInGroup,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        onPressed: () => _toggleNode(node.name, scope),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
               children: [
-                Flexible(
-                  child: Text(node.type, maxLines: 1, style: typeStyle),
-                ),
-                if (isHidden)
-                  GlyphIcon(
-                    AppGlyphs.eyeOff,
-                    size: 14,
-                    color: context.colorScheme.primary,
+                Expanded(
+                  child: SizedBox(
+                    height:
+                        measure.textHeight(AppTextStyle.subheadline) * maxLines,
+                    child: EmojiText(
+                      node.name,
+                      maxLines: maxLines,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyle.subheadline.of(context),
+                    ),
                   ),
+                ),
+                if (isHidden && !isGlobalInGroup) const SelectionBadge(),
               ],
             ),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: measure.textHeight(AppTextStyle.footnote),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                spacing: 6,
+                children: [
+                  Flexible(
+                    child: Text(
+                      isGlobalInGroup ? l10n.hiddenGloballyTag : node.type,
+                      maxLines: 1,
+                      style: AppTextStyle.footnote
+                          .of(context)
+                          .copyWith(
+                            overflow: TextOverflow.ellipsis,
+                            color: isGlobalInGroup
+                                ? colors.primary
+                                : colors.onSurface.opacity80,
+                          ),
+                    ),
+                  ),
+                  if (isHidden || isGlobalInGroup)
+                    GlyphIcon(
+                      AppGlyphs.eyeOff,
+                      size: 14,
+                      color: isGlobalInGroup
+                          ? colors.onSurfaceVariant
+                          : colors.primary,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNodeGrid({
+    required String? scope,
+    required List<BundleProxyEntry> scopedNodes,
+    required String? memberToken,
+    required ProxyCardType cardType,
+    required ProxiesLayout layout,
+    required double cardHeight,
+  }) {
+    final l10n = context.appLocalizations;
+    final hiddenSet = _hiddenSetFor(scope);
+    final filtered = [
+      for (final n in scopedNodes)
+        if (memberToken == null || n.name.startsWith(memberToken)) n,
+    ].whereMatches(_query, (n) => [n.name, n.type]).toList();
+
+    return NullStatusSwitcher(
+      isEmpty: filtered.isEmpty,
+      isSearching: _query.isNotEmpty,
+      nullStatus: NullStatus(
+        illustration: NullStatusIllustration.proxies,
+        label: l10n.nullTip(l10n.proxies),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) => GridView.builder(
+          padding: context.listInsets.page(bottom: 32 + context.bottomInset),
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: getProxiesColumns(constraints.maxWidth, layout),
+            mainAxisSpacing: proxyGridSpacing,
+            crossAxisSpacing: proxyGridSpacing,
+            mainAxisExtent: cardHeight,
           ),
-        ],
+          itemCount: filtered.length,
+          itemBuilder: (context, index) {
+            final node = filtered[index];
+            final isGlobalInGroup =
+                scope != null && _globalHidden.contains(node.name);
+            return _buildNodeCard(
+              node,
+              scope: scope,
+              isHidden: hiddenSet.contains(node.name),
+              isGlobalInGroup: isGlobalInGroup,
+              cardType: cardType,
+            );
+          },
+        ),
       ),
     );
   }
@@ -848,164 +1157,270 @@ class _BundleHiddenNodesSheetState
     final l10n = context.appLocalizations;
     final proxyStyle = ref.watch(
       proxiesStyleSettingProvider.select(
-        (state) => (cardType: state.cardType, layout: state.layout),
+        (s) => (cardType: s.cardType, layout: s.layout),
       ),
     );
+    final allGroups = ref.watch(groupsProvider);
+    final visibleGroups = [
+      for (final g in allGroups)
+        if (!(g.hidden ?? false)) g,
+    ];
+    final allGroupNames = {for (final g in allGroups) g.name};
+    final unfiltered = _unfilteredGroups;
+    final scopeNames = <String>[
+      if (unfiltered != null)
+        ...unfiltered.keys
+      else
+        for (final g in visibleGroups) g.name,
+      for (final name in _groupHidden.keys)
+        if ((unfiltered == null || !unfiltered.containsKey(name)) &&
+            !visibleGroups.any((g) => g.name == name) &&
+            (_groupHidden[name]?.isNotEmpty ?? false))
+          name,
+    ];
+    final tabKeys = <String>['', ...scopeNames];
+    final tabController = _syncTabController(tabKeys);
+    final tabGroups = [
+      Group(type: GroupType.Selector, name: l10n.hiddenProxiesScopeGlobal),
+      for (final name in scopeNames) Group(type: GroupType.Selector, name: name),
+    ];
+
     final nodes = _nodes;
-    final memberOptions = nodes == null
-        ? const <_MemberFilterOption>[]
-        : _buildMemberOptions(nodes);
+    if (nodes == null) {
+      return Scaffold(
+        title: l10n.hideProxy,
+        body: const Center(child: ActivityIndicator(size: 28)),
+      );
+    }
+
+    final typeByName = {for (final n in nodes) n.name: n.type};
+    final cardHeight = getItemHeight(proxyStyle.cardType);
+    final activeScope = _selectedGroupName;
+    final activeScopeKey = activeScope ?? '__global__';
+    final activeScopedNodes = _scopedNodesFor(
+      activeScope,
+      nodes,
+      typeByName,
+      visibleGroups,
+      allGroupNames,
+    );
+    final activeHidden = _hiddenSetFor(activeScope);
+    final memberOptions = _memberOptionsFor(activeScopedNodes);
     final activeToken =
-        memberOptions.any((item) => item.token == _selectedMemberToken)
+        memberOptions.any((o) => o.token == _selectedMemberToken)
         ? _selectedMemberToken
         : null;
-    final filtered = nodes == null
-        ? const <BundleProxyEntry>[]
-        : [
-            for (final node in nodes)
-              if (activeToken == null || node.name.startsWith(activeToken))
-                node,
-          ].whereMatches(_query, (node) => [node.name, node.type]).toList();
-    final hiddenVisibleCount = filtered
-        .where((node) => _hidden.contains(node.name))
+    final activeFiltered = [
+      for (final n in activeScopedNodes)
+        if (activeToken == null || n.name.startsWith(activeToken)) n,
+    ].whereMatches(_query, (n) => [n.name, n.type]).toList();
+    final editableNames = _editableNames(activeFiltered, activeScope);
+    final hiddenVisibleCount = activeFiltered
+        .where(
+          (n) =>
+              activeHidden.contains(n.name) ||
+              (activeScope != null && _globalHidden.contains(n.name)),
+        )
         .length;
-    final allVisibleHidden =
-        filtered.isNotEmpty && hiddenVisibleCount == filtered.length;
-    final anyVisibleHidden = hiddenVisibleCount > 0;
-    final cardHeight = _cardHeightOf(proxyStyle.cardType);
+    final allEditableHidden =
+        editableNames.isNotEmpty && editableNames.every(activeHidden.contains);
 
     return Scaffold(
       title: l10n.hideProxy,
       searchState: AppBarSearchState(
-        onSearch: (query) {
-          setState(() {
-            _query = SearchQuery(query);
-          });
-        },
+        onSearch: (q) => setState(() => _query = SearchQuery(q)),
       ),
-      confirmationAction: IconButtonData(
-        glyph: AppGlyphs.check,
-        tooltip: l10n.save,
-        onPressed: nodes == null ? null : _handleSave,
-      ),
-      body: nodes == null
-          ? const Center(child: ActivityIndicator(size: 28))
-          : Builder(
-              builder: (context) => Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(height: context.contentTopPadding),
-                  if (memberOptions.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
+      // Non-scrolling PageView matches HomePage's Scrollable ancestor so
+      // GroupTabs' PopupAnchor uses kPressTimeout instead of Duration.zero.
+      body: PageView(
+        physics: const NeverScrollableScrollPhysics(),
+        children: [
+          AppBarClearance(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(
+                    top: context.contentTopPadding - context.appBarInset,
+                    bottom: 10,
+                  ),
+                  child: GroupTabs(
+                    controller: tabController,
+                    groups: tabGroups,
+                    menuDetailBuilder: (index, _) {
+                      final key = tabKeys[index];
+                      final count = _ownHiddenCount(
+                        key.isEmpty ? null : key,
+                        nodes,
+                      );
+                      return count > 0
+                          ? l10n.bundleHiddenNodesCount(count)
+                          : null;
+                    },
+                  ),
+                ),
+                if (memberOptions.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: SizedBox(
+                      height: 36,
                       child: SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         padding: context.listInsets.page(),
                         child: Row(
                           spacing: 8,
                           children: [
-                            _buildFilterChip(
-                              label: '${l10n.connectionsAll} (${nodes.length})',
+                            _buildMemberChip(
+                              label:
+                                  '${l10n.connectionsAll} (${activeScopedNodes.length})',
                               selected: activeToken == null,
-                              onTap: () =>
-                                  setState(() => _selectedMemberToken = null),
-                            ),
-                            for (final option in memberOptions)
-                              _buildFilterChip(
-                                label: '${option.label} (${option.count})',
-                                selected: activeToken == option.token,
-                                onTap: () => setState(
-                                  () => _selectedMemberToken = option.token,
-                                ),
+                              onTap: () => _selectMember(
+                                null,
+                                memberOptions,
+                                activeScopeKey,
                               ),
+                            ),
+                            for (final opt in memberOptions)
+                              () {
+                                final subEditable = _editableNames(
+                                  activeScopedNodes.where(
+                                    (n) => n.name.startsWith(opt.token),
+                                  ),
+                                  activeScope,
+                                );
+                                final subAllHidden =
+                                    subEditable.isNotEmpty &&
+                                    subEditable.every(activeHidden.contains);
+                                return _buildMemberChip(
+                                  label: '${opt.label} (${opt.count})',
+                                  selected: activeToken == opt.token,
+                                  onTap: () => _selectMember(
+                                    opt.token,
+                                    memberOptions,
+                                    activeScopeKey,
+                                  ),
+                                  subscriptionHidden: subAllHidden,
+                                  onToggleHide: subEditable.isEmpty
+                                      ? null
+                                      : () => _toggleAll(
+                                          subEditable,
+                                          activeScope,
+                                          hide: !subAllHidden,
+                                        ),
+                                );
+                              }(),
                           ],
                         ),
                       ),
                     ),
-                  Padding(
-                    padding: context.listInsets.page(bottom: 10),
-                    child: Row(
-                      spacing: 8,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${l10n.bundleHiddenNodesCount(hiddenVisibleCount)} / ${filtered.length}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyle.footnote
-                                .of(context)
-                                .copyWith(
-                                  color: context.colorScheme.onSurfaceVariant,
-                                ),
-                          ),
-                        ),
-                        TonalButton(
-                          size: TonalButtonSize.compact,
-                          label: l10n.selectAll,
-                          onPressed: allVisibleHidden || filtered.isEmpty
-                              ? null
-                              : () => _setVisibleHidden(filtered, true),
-                        ),
-                        TonalButton(
-                          size: TonalButtonSize.compact,
-                          label: l10n.invertSelection,
-                          onPressed: filtered.isEmpty
-                              ? null
-                              : () => _invertVisibleHidden(filtered),
-                        ),
-                        TonalButton(
-                          size: TonalButtonSize.compact,
-                          label: l10n.cancelSelectAll,
-                          onPressed: !anyVisibleHidden
-                              ? null
-                              : () => _setVisibleHidden(filtered, false),
-                        ),
-                      ],
-                    ),
                   ),
-                  Expanded(
-                    child: NullStatusSwitcher(
-                      isEmpty: filtered.isEmpty,
-                      isSearching: _query.isNotEmpty,
-                      nullStatus: NullStatus(
-                        illustration: NullStatusIllustration.proxies,
-                        label: l10n.nullTip(l10n.proxies),
+                Padding(
+                  padding: context.listInsets.page(bottom: 10),
+                  child: Row(
+                    spacing: 8,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${l10n.bundleHiddenNodesCount(hiddenVisibleCount)} / ${activeFiltered.length}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTextStyle.footnote
+                              .of(context)
+                              .copyWith(
+                                color: context.colorScheme.onSurfaceVariant,
+                              ),
+                        ),
                       ),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final columns = getProxiesColumns(
-                            constraints.maxWidth,
-                            proxyStyle.layout,
-                          );
-                          return GridView.builder(
-                            padding: context.listInsets.page(
-                              bottom: 32 + context.bottomInset,
+                      GestureDetector(
+                        behavior: HitTestBehavior.translucent,
+                        onHorizontalDragStart: (_) {},
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 8,
+                          children: [
+                            TonalButton(
+                              size: TonalButtonSize.compact,
+                              label: l10n.selectAll,
+                              onPressed:
+                                  allEditableHidden || editableNames.isEmpty
+                                  ? null
+                                  : () => _toggleAll(
+                                      editableNames,
+                                      activeScope,
+                                      hide: true,
+                                    ),
                             ),
-                            gridDelegate:
-                                SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: columns,
-                                  mainAxisSpacing: _gridSpacing,
-                                  crossAxisSpacing: _gridSpacing,
-                                  mainAxisExtent: cardHeight,
-                                ),
-                            itemCount: filtered.length,
-                            itemBuilder: (context, index) {
-                              final node = filtered[index];
-                              return _buildProxyCard(
-                                context,
-                                node,
-                                isHidden: _hidden.contains(node.name),
-                                cardType: proxyStyle.cardType,
-                              );
-                            },
-                          );
-                        },
+                            TonalButton(
+                              size: TonalButtonSize.compact,
+                              label: l10n.invertSelection,
+                              onPressed: editableNames.isEmpty
+                                  ? null
+                                  : () => _invertAll(
+                                      editableNames,
+                                      activeScope,
+                                    ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                Expanded(
+                  child: TabBarView(
+                    controller: tabController,
+                    children: [
+                      for (final key in tabKeys)
+                        Builder(
+                          key: ValueKey(key.isEmpty ? '__global__' : key),
+                          builder: (context) {
+                            final scopeKey = key.isEmpty ? '__global__' : key;
+                            final scope = key.isEmpty ? null : key;
+                            final scopedNodes = _scopedNodesFor(
+                              scope,
+                              nodes,
+                              typeByName,
+                              visibleGroups,
+                              allGroupNames,
+                            );
+                            final options = _memberOptionsFor(scopedNodes);
+                            if (options.length <= 1) {
+                              return _buildNodeGrid(
+                                scope: scope,
+                                scopedNodes: scopedNodes,
+                                memberToken: null,
+                                cardType: proxyStyle.cardType,
+                                layout: proxyStyle.layout,
+                                cardHeight: cardHeight,
+                              );
+                            }
+                            final tokens = <String?>[
+                              null,
+                              for (final o in options) o.token,
+                            ];
+                            return PageView.builder(
+                              controller: _memberPageOf(scopeKey),
+                              physics: const NeverScrollableScrollPhysics(),
+                              itemCount: tokens.length,
+                              itemBuilder: (context, index) => _buildNodeGrid(
+                                scope: scope,
+                                scopedNodes: scopedNodes,
+                                memberToken: tokens[index],
+                                cardType: proxyStyle.cardType,
+                                layout: proxyStyle.layout,
+                                cardHeight: cardHeight,
+                              ),
+                            );
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ],
             ),
+          ),
+        ],
+      ),
     );
   }
 }

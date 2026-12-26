@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/custom_proxy_names.dart';
@@ -95,15 +97,51 @@ class ProxyCard extends ConsumerWidget {
     globalState.safeRun(() => proxiesAction.addToLocalProxies(proxy.name));
   }
 
+  void _applyHiddenChange(WidgetRef ref) {
+    if (ref.read(currentProfileIdProvider) != null) {
+      unawaited(
+        ref.read(setupActionProvider.notifier).applyProfile(silence: true),
+      );
+    }
+  }
+
+  void _handleHideProxyInGroup(WidgetRef ref) {
+    var changed = false;
+    ref.read(proxiesStyleSettingProvider.notifier).update((state) {
+      final current = state.hiddenGroupProxies[groupName] ?? const <String>[];
+      if (current.contains(proxy.name)) {
+        return state;
+      }
+      changed = true;
+      return state.copyWith(
+        hiddenGroupProxies: {
+          ...state.hiddenGroupProxies,
+          groupName: [...current, proxy.name],
+        },
+      );
+    });
+    if (changed) {
+      _applyHiddenChange(ref);
+    }
+    dialogs.showBanner(
+      currentAppLocalizations.proxyHiddenInGroupTip(groupName, proxy.name),
+    );
+  }
+
   void _handleHideProxy(WidgetRef ref) {
+    var changed = false;
     ref.read(proxiesStyleSettingProvider.notifier).update((state) {
       if (state.hiddenProxies.contains(proxy.name)) {
         return state;
       }
+      changed = true;
       return state.copyWith(
         hiddenProxies: [...state.hiddenProxies, proxy.name],
       );
     });
+    if (changed) {
+      _applyHiddenChange(ref);
+    }
     dialogs.showBanner(currentAppLocalizations.proxyHiddenTip(proxy.name));
   }
 
@@ -136,12 +174,18 @@ class ProxyCard extends ConsumerWidget {
           label: appLocalizations.addToLocalProxies,
           onPressed: () => _handleAddToLocalProxies(ref),
         ),
-      if (_isHideable(proxy))
+      if (_isHideable(proxy)) ...[
         PopupMenuItem(
           glyph: AppGlyphs.eyeOff,
-          label: appLocalizations.hideProxy,
+          label: appLocalizations.hideProxyInGroup,
+          onPressed: () => _handleHideProxyInGroup(ref),
+        ),
+        PopupMenuItem(
+          glyph: AppGlyphs.eyeOff,
+          label: appLocalizations.hideProxyGlobally,
           onPressed: () => _handleHideProxy(ref),
         ),
+      ],
     ];
   }
 

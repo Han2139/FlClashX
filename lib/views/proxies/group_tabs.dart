@@ -16,10 +16,16 @@ const _tabPadding = 16.0;
 /// built: each chip's width comes from its label, so the strip can scroll to
 /// one it has not built.
 class GroupTabs extends StatefulWidget {
-  const GroupTabs({super.key, required this.controller, required this.groups});
+  const GroupTabs({
+    super.key,
+    required this.controller,
+    required this.groups,
+    this.menuDetailBuilder,
+  });
 
   final TabController controller;
   final List<Group> groups;
+  final String? Function(int index, Group group)? menuDetailBuilder;
 
   @override
   State<GroupTabs> createState() => _GroupTabsState();
@@ -124,25 +130,30 @@ class _GroupTabsState extends State<GroupTabs> {
   }
 
   Widget _buildMoreButton() {
-    return TonalButtonTheme(
-      size: TonalButtonSize.section,
-      child: ElasticPress(
-        child: PopupAnchor(
-          targetBuilder: (open) => IconButton(
-            tooltip: context.appLocalizations.proxyGroup,
-            onPressed: open,
-            icon: const GlyphIcon(AppGlyphs.chevronDown),
-          ),
-          popupBuilder: (_) => PopupMenu(
-            maxVisibleItems: 7,
-            items: [
-              for (final (index, group) in widget.groups.indexed)
-                PopupMenuItem(
-                  label: group.name,
-                  checked: index == widget.controller.index,
-                  onPressed: () => _select(index),
-                ),
-            ],
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: (_) {},
+      child: TonalButtonTheme(
+        size: TonalButtonSize.section,
+        child: ElasticPress(
+          child: PopupAnchor(
+            targetBuilder: (open) => IconButton(
+              tooltip: context.appLocalizations.proxyGroup,
+              onPressed: open,
+              icon: const GlyphIcon(AppGlyphs.chevronDown),
+            ),
+            popupBuilder: (_) => PopupMenu(
+              maxVisibleItems: 7,
+              items: [
+                for (final (index, group) in widget.groups.indexed)
+                  PopupMenuItem(
+                    label: group.name,
+                    detail: widget.menuDetailBuilder?.call(index, group),
+                    checked: index == widget.controller.index,
+                    onPressed: () => _select(index),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:collection/collection.dart';
+import 'package:crypto/crypto.dart';
 import 'package:fl_clash/common/mitm_module_file.dart';
 import 'package:fl_clash/common/mitm_network.dart';
 import 'package:fl_clash/common/path.dart';
@@ -9,6 +11,7 @@ import 'package:fl_clash/common/task.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
 
 enum PatchOp { replace, merge, delete, fill, prepend, append }
 
@@ -151,6 +154,181 @@ Future<Recipe> sourceRecipeOf({
         : script,
     providers: await appPath.getProfileProvidersPath(profileId),
   );
+}
+
+const _hiddenFilterScriptPrefix = '_hidden_filter_';
+
+/// Generates a QuickJS script that applies global [hiddenProxies] before the
+/// user's script runs and per-group [hiddenGroupProxies] (with cascading into
+/// referenced hidden smart/url-test/fallback/load-balance sub-groups) after.
+String generateHiddenFilterScriptSource({
+  String? baseScriptContent,
+  required List<String> hiddenProxies,
+  required Map<String, List<String>> hiddenGroupProxies,
+}) {
+  final globalList = [
+    for (final name in hiddenProxies.toSet())
+      if (name.isNotEmpty) name,
+  ]..sort();
+  final groupEntries = <String, List<String>>{};
+  for (final key in hiddenGroupProxies.keys.toList()..sort()) {
+    final values = [
+      for (final name in hiddenGroupProxies[key]!.toSet())
+        if (name.isNotEmpty) name,
+    ]..sort();
+    if (key.isNotEmpty && values.isNotEmpty) {
+      groupEntries[key] = values;
+    }
+  }
+  final globalJson = jsonEncode(globalList);
+  final groupJson = jsonEncode(groupEntries);
+  final hasUserScript =
+      baseScriptContent != null && baseScriptContent.trim().isNotEmpty;
+  final userSection = hasUserScript
+      ? '''
+const __flclashxUserMain = (function () {
+$baseScriptContent
+return typeof main === 'function' ? main : null;
+})();
+'''
+      : 'const __flclashxUserMain = null;\n';
+
+  return '''
+const __FLCLASHX_GLOBAL_HIDDEN = new Set($globalJson);
+const __FLCLASHX_GROUP_HIDDEN = $groupJson;
+const __FLCLASHX_BUILTINS = new Set(['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE']);
+const __FLCLASHX_AUTO_GROUP_TYPES = new Set(['smart', 'url-test', 'fallback', 'load-balance']);
+
+function __flclashxFilterList(list, hiddenSet, protectedNames) {
+  if (!Array.isArray(list) || list.length === 0 || hiddenSet.size === 0) return list;
+  const filtered = list.filter((name) => {
+    if (typeof name !== 'string') return true;
+    if (protectedNames.has(name) || __FLCLASHX_BUILTINS.has(name.toUpperCase())) return true;
+    return !hiddenSet.has(name);
+  });
+  return filtered.length > 0 ? filtered : ['DIRECT'];
+}
+
+function __flclashxApplyGlobal(config) {
+  if (!config || typeof config !== 'object' || __FLCLASHX_GLOBAL_HIDDEN.size === 0) return config;
+  const groups = Array.isArray(config['proxy-groups']) ? config['proxy-groups'] : [];
+  const groupNames = new Set(groups.map((g) => g && g.name).filter((n) => typeof n === 'string'));
+  if (Array.isArray(config.proxies)) {
+    config.proxies = config.proxies.filter((p) => {
+      const name = p && p.name;
+      return typeof name !== 'string' || !__FLCLASHX_GLOBAL_HIDDEN.has(name);
+    });
+  }
+  for (const group of groups) {
+    if (group && Array.isArray(group.proxies) && group.proxies.length > 0) {
+      group.proxies = __flclashxFilterList(group.proxies, __FLCLASHX_GLOBAL_HIDDEN, groupNames);
+    }
+  }
+  return config;
+}
+
+function __flclashxApplyPerGroup(config) {
+  if (!config || typeof config !== 'object') return config;
+  const groups = Array.isArray(config['proxy-groups']) ? config['proxy-groups'] : [];
+  if (groups.length === 0) return config;
+  const groupByName = new Map();
+  const groupNames = new Set();
+  for (const g of groups) {
+    if (g && typeof g.name === 'string') {
+      groupByName.set(g.name, g);
+      groupNames.add(g.name);
+    }
+  }
+  for (const [groupName, hiddenList] of Object.entries(__FLCLASHX_GROUP_HIDDEN)) {
+    if (!Array.isArray(hiddenList) || hiddenList.length === 0) continue;
+    const group = groupByName.get(groupName);
+    if (!group || !Array.isArray(group.proxies) || group.proxies.length === 0) continue;
+    const hiddenSet = new Set(hiddenList);
+    group.proxies = __flclashxFilterList(group.proxies, hiddenSet, groupNames);
+    for (const memberName of group.proxies) {
+      if (typeof memberName !== 'string') continue;
+      const sub = groupByName.get(memberName);
+      if (
+        sub &&
+        sub.hidden === true &&
+        typeof sub.type === 'string' &&
+        __FLCLASHX_AUTO_GROUP_TYPES.has(sub.type.toLowerCase()) &&
+        Array.isArray(sub.proxies) &&
+        sub.proxies.length > 0
+      ) {
+        sub.proxies = __flclashxFilterList(sub.proxies, hiddenSet, groupNames);
+      }
+    }
+  }
+  return config;
+}
+
+$userSection
+function main(config) {
+  __flclashxApplyGlobal(config);
+  if (typeof __flclashxUserMain === 'function') {
+    const next = __flclashxUserMain(config);
+    if (next && typeof next === 'object') {
+      config = next;
+    }
+  }
+  __flclashxApplyGlobal(config);
+  __flclashxApplyPerGroup(config);
+  return config;
+}
+''';
+}
+
+Future<String?> buildHiddenFilterScript({
+  required String? baseScriptPath,
+  required List<String> hiddenProxies,
+  required Map<String, List<String>> hiddenGroupProxies,
+}) async {
+  final hasGlobal = hiddenProxies.any((name) => name.isNotEmpty);
+  final hasGroup = hiddenGroupProxies.values.any(
+    (list) => list.any((name) => name.isNotEmpty),
+  );
+  if (!hasGlobal && !hasGroup) {
+    return baseScriptPath;
+  }
+  String? baseScriptContent;
+  if (baseScriptPath != null) {
+    final baseFile = File(baseScriptPath);
+    if (!await baseFile.exists()) {
+      // Preserve upstream refusal when a bound script file is missing.
+      return baseScriptPath;
+    }
+    baseScriptContent = await readTextFileTask(baseScriptPath);
+  }
+  final source = generateHiddenFilterScriptSource(
+    baseScriptContent: baseScriptContent,
+    hiddenProxies: hiddenProxies,
+    hiddenGroupProxies: hiddenGroupProxies,
+  );
+  final digest = sha256.convert(utf8.encode(source)).toString().substring(0, 16);
+  final scriptsDir = Directory(await appPath.scriptsDirPath);
+  if (!await scriptsDir.exists()) {
+    await scriptsDir.create(recursive: true);
+  }
+  final fileName = '$_hiddenFilterScriptPrefix$digest.js';
+  final targetPath = p.join(scriptsDir.path, fileName);
+  final targetFile = File(targetPath);
+  if (!await targetFile.exists()) {
+    await targetFile.writeAsString(source);
+  }
+  try {
+    await for (final entity in scriptsDir.list()) {
+      if (entity is File) {
+        final name = p.basename(entity.path);
+        if (name.startsWith(_hiddenFilterScriptPrefix) &&
+            name.endsWith('.js') &&
+            name != fileName) {
+          await entity.delete();
+        }
+      }
+    }
+  } catch (_) {}
+  return targetPath;
 }
 
 typedef TransparentPorts = ({bool redir, bool tproxy});
